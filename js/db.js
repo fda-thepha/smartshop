@@ -336,19 +336,30 @@ const AppDB = {
     return String(maxId + 1);
   },
 
-  exportExcel() {
+  exportExcel(user = null) {
     if (typeof XLSX === 'undefined') {
       alert('ไม่สามารถโหลดไลบรารี SheetJS ได้ กรุณาเชื่อมต่ออินเทอร์เน็ต');
       return;
     }
     const wb = XLSX.utils.book_new();
-    for (const t of TABLES) {
-      const rows = this.getRows(t);
-      const ws = XLSX.utils.json_to_sheet(rows);
+    const isAdmin = !user || user.level === 'Admin';
+    const exportTables = isAdmin
+      ? TABLES
+      : TABLES.filter((t) => t !== 'Account');
+
+    for (const t of exportTables) {
+      const rawRows = user ? this.getScopedRows(t, user) : this.getRows(t);
+      const cleanRows = rawRows.map((r) => {
+        const copy = { ...r };
+        delete copy._sb_id;
+        return copy;
+      });
+      const ws = XLSX.utils.json_to_sheet(cleanRows);
       XLSX.utils.book_append_sheet(wb, ws, t.substring(0, 31));
     }
     const dateStr = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `ทะเบียนร้านชำ_อ.เทพา_Export_${dateStr}.xlsx`);
+    const scopeName = isAdmin ? 'อ.เทพา' : String(user['หน่วยบริการ'] || 'พื้นที่รับผิดชอบ').replace(/[\\/:*?"<>|]/g, '_');
+    XLSX.writeFile(wb, `ทะเบียนร้านชำ_${scopeName}_Export_${dateStr}.xlsx`);
   }
 };
 
