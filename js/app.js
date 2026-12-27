@@ -109,19 +109,28 @@ function enterApp() {
   const name = AppState.user['ชื่อ-สกุล'] || 'ผู้ใช้งาน';
   const unit = AppState.user['หน่วยบริการ'] || '-';
   const level = AppState.user.level || '-';
+  let scopeText = `${level} • ${unit}`;
+  if (level === 'Admin') {
+    scopeText = `Admin • ดูข้อมูลได้ทั้งหมด`;
+  } else if (level === 'อสม.') {
+    const moos = AppDB.getUserAllowedMoos(AppState.user);
+    scopeText = moos && moos.length > 0
+      ? `อสม. • ${unit} (หมู่ ${moos.join(', ')})`
+      : `อสม. • ${unit}`;
+  }
   document.getElementById('userAvatar').textContent = name.charAt(0);
   document.getElementById('userName').textContent = name;
-  document.getElementById('userRole').textContent = `${level} • ${unit}`;
+  document.getElementById('userRole').textContent = scopeText;
 
   updateNavBadges();
   switchView('home');
 }
 
 function updateNavBadges() {
-  document.getElementById('badgeStores').textContent = AppDB.getRows('ทะเบียนร้านชำ').length;
-  document.getElementById('badgeSurvey').textContent = AppDB.getRows('แบบสำรวจ').length;
-  document.getElementById('badgeSurveyVhv').textContent = AppDB.getRows('แบบสำรวจ อสม.').length;
-  document.getElementById('badgeHomeVisit').textContent = AppDB.getRows('เยี่ยมบ้าน').length;
+  document.getElementById('badgeStores').textContent = AppDB.getScopedRows('ทะเบียนร้านชำ', AppState.user).length;
+  document.getElementById('badgeSurvey').textContent = AppDB.getScopedRows('แบบสำรวจ', AppState.user).length;
+  document.getElementById('badgeSurveyVhv').textContent = AppDB.getScopedRows('แบบสำรวจ อสม.', AppState.user).length;
+  document.getElementById('badgeHomeVisit').textContent = AppDB.getScopedRows('เยี่ยมบ้าน', AppState.user).length;
 }
 
 function switchView(viewName) {
@@ -155,10 +164,10 @@ function renderCurrentView() {
 
 // ==================== HOME VIEW ====================
 function renderHome(container) {
-  const stores = AppDB.getRows('ทะเบียนร้านชำ');
-  const surveys = AppDB.getRows('แบบสำรวจ');
-  const vhvSurveys = AppDB.getRows('แบบสำรวจ อสม.');
-  const visits = AppDB.getRows('เยี่ยมบ้าน');
+  const stores = AppDB.getScopedRows('ทะเบียนร้านชำ', AppState.user);
+  const surveys = AppDB.getScopedRows('แบบสำรวจ', AppState.user);
+  const vhvSurveys = AppDB.getScopedRows('แบบสำรวจ อสม.', AppState.user);
+  const visits = AppDB.getScopedRows('เยี่ยมบ้าน', AppState.user);
 
   const openStores = stores.filter(s => s['สถานะร้าน'] === 'เปิด').length;
   const needFollowUp = [...surveys, ...vhvSurveys].filter(
@@ -291,7 +300,10 @@ function initHomeMap(stores) {
 
   // Group inspections by store name to check dangerous drugs
   const inspByStore = {};
-  const allInsp = [...AppDB.getRows('แบบสำรวจ'), ...AppDB.getRows('แบบสำรวจ อสม.')];
+  const allInsp = [
+    ...AppDB.getScopedRows('แบบสำรวจ', AppState.user),
+    ...AppDB.getScopedRows('แบบสำรวจ อสม.', AppState.user)
+  ];
   allInsp.forEach((r) => {
     const name = String(r['ชื่อร้าน'] || '').trim().toLowerCase();
     if (!name) return;
@@ -327,7 +339,8 @@ function initHomeMap(stores) {
   let redCount = 0;
   let greenCount = 0;
 
-  stores.forEach((s, idx) => {
+  const scopedStoresWithIdx = AppDB.getScopedRowsWithIndex('ทะเบียนร้านชำ', AppState.user);
+  scopedStoresWithIdx.forEach(({ r: s, idx }) => {
     const coords = parseCoords(s['พิกัด']);
     if (!coords) return;
     plotted++;
@@ -366,13 +379,12 @@ function initHomeMap(stores) {
 
 // ==================== STORES VIEW ====================
 function renderStores(container) {
-  const allRows = AppDB.getRows('ทะเบียนร้านชำ');
-  const pcus = AppDB.getUniqueValues('ทะเบียนร้านชำ', 'รพ.สต./PCU');
-  const tambons = AppDB.getUniqueValues('ทะเบียนร้านชำ', 'ตำบล');
+  const scopedRows = AppDB.getScopedRowsWithIndex('ทะเบียนร้านชำ', AppState.user);
+  const pcus = Array.from(new Set(scopedRows.map(x => String(x.r['รพ.สต./PCU'] || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'th'));
+  const tambons = Array.from(new Set(scopedRows.map(x => String(x.r['ตำบล'] || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'th'));
 
   const q = AppState.filters.q.toLowerCase();
-  const filtered = allRows
-    .map((r, idx) => ({ r, idx }))
+  const filtered = scopedRows
     .filter(({ r }) => {
       if (AppState.filters.pcu && r['รพ.สต./PCU'] !== AppState.filters.pcu) return false;
       if (AppState.filters.tambon && r['ตำบล'] !== AppState.filters.tambon) return false;
@@ -497,13 +509,12 @@ function openStoreDetail(idx) {
 // ==================== SURVEYS VIEW (จนท. & อสม.) ====================
 function renderSurveys(container, tableName) {
   const isVhv = tableName === 'แบบสำรวจ อสม.';
-  const allRows = AppDB.getRows(tableName);
-  const pcus = AppDB.getUniqueValues(tableName, 'รพ.สต./PCU');
-  const years = AppDB.getUniqueValues(tableName, 'ปีงบประมาณ');
+  const scopedRows = AppDB.getScopedRowsWithIndex(tableName, AppState.user);
+  const pcus = Array.from(new Set(scopedRows.map(x => String(x.r['รพ.สต./PCU'] || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'th'));
+  const years = Array.from(new Set(scopedRows.map(x => String(x.r['ปีงบประมาณ'] || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'th'));
 
   const q = AppState.filters.q.toLowerCase();
-  const filtered = allRows
-    .map((r, idx) => ({ r, idx }))
+  const filtered = scopedRows
     .filter(({ r }) => {
       if (AppState.filters.pcu && r['รพ.สต./PCU'] !== AppState.filters.pcu) return false;
       if (AppState.filters.year && r['ปีงบประมาณ'] !== AppState.filters.year) return false;
@@ -632,12 +643,11 @@ function openSurveyDetail(tableName, idx) {
 
 // ==================== HOME VISIT VIEW ====================
 function renderHomeVisits(container) {
-  const allRows = AppDB.getRows('เยี่ยมบ้าน');
-  const pcus = AppDB.getUniqueValues('เยี่ยมบ้าน', 'รพ.สต.');
+  const scopedRows = AppDB.getScopedRowsWithIndex('เยี่ยมบ้าน', AppState.user);
+  const pcus = Array.from(new Set(scopedRows.map(x => String(x.r['รพ.สต.'] || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'th'));
   const q = AppState.filters.q.toLowerCase();
 
-  const filtered = allRows
-    .map((r, idx) => ({ r, idx }))
+  const filtered = scopedRows
     .filter(({ r }) => {
       if (AppState.filters.pcu && r['รพ.สต.'] !== AppState.filters.pcu) return false;
       if (q) {
@@ -725,9 +735,10 @@ function renderHomeVisits(container) {
 
 // ==================== REPORTS VIEW ====================
 function renderReports(container) {
-  const stores = AppDB.getRows('ทะเบียนร้านชำ');
-  const surveys = AppDB.getRows('แบบสำรวจ');
-  const vhv = AppDB.getRows('แบบสำรวจ อสม.');
+  const stores = AppDB.getScopedRows('ทะเบียนร้านชำ', AppState.user);
+  const surveys = AppDB.getScopedRows('แบบสำรวจ', AppState.user);
+  const vhv = AppDB.getScopedRows('แบบสำรวจ อสม.', AppState.user);
+  const isAdmin = AppState.user && AppState.user.level === 'Admin';
 
   const pcuMap = {};
   const ensure = (k) => {
@@ -762,9 +773,9 @@ function renderReports(container) {
           <span class="badge ${AppDB.cloudConnected ? 'badge-success' : 'badge-warning'}">
             ${AppDB.cloudConnected ? '☁️ เชื่อมต่อ Supabase แล้ว' : (AppDB.cloudError ? '⚠️ Supabase: ' + escapeHtml(AppDB.cloudError) : '💾 โหมดออฟไลน์ (ยังไม่ตั้งค่า Supabase)')}
           </span>
-          ${AppDB.cloudConnected ? `<button class="btn btn-accent btn-sm" id="btnSeedSupabase" onclick="runSeedSupabase()">☁️ ซิงค์ข้อมูลตั้งต้นขึ้น Supabase</button>` : ''}
+          ${isAdmin && AppDB.cloudConnected ? `<button class="btn btn-accent btn-sm" id="btnSeedSupabase" onclick="runSeedSupabase()">☁️ ซิงค์ข้อมูลตั้งต้นขึ้น Supabase</button>` : ''}
           <button class="btn btn-primary btn-sm" onclick="AppDB.exportExcel()">📥 ส่งออก Excel (.xlsx)</button>
-          <button class="btn btn-danger btn-sm" onclick="confirmResetDb()">🔄 รีเซ็ตกลับเป็นฐานข้อมูลตั้งต้น</button>
+          ${isAdmin ? `<button class="btn btn-danger btn-sm" onclick="confirmResetDb()">🔄 รีเซ็ตกลับเป็นฐานข้อมูลตั้งต้น</button>` : ''}
         </div>
       </div>
       <div class="chart-grid">
