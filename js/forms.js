@@ -134,6 +134,153 @@ function initSignaturePad(canvasId, initialDataUrl) {
   };
 }
 
+const OTC_DRUG_GROUPS = [
+  {
+    key: 'กลุ่มยาแก้ปวดลดไข้',
+    icon: '💊',
+    items: ['พาราเซตามอล 500 mg แบบแผง', 'ยาพาราเซตามอลชนิดน้ำ ขนาด 120 mg/5 ml เช่น ซาร่าขวดสีชมพู', 'แผ่นแปะตราเสือ', 'นีโอบันแผ่นแปะแก้ปวด']
+  },
+  {
+    key: 'กลุ่มยาใส่แผล/ล้างแผล',
+    icon: '🩹',
+    items: ['เบต้าดีน/ยาเหลืองใส่แผล', 'แอลกอฮอล์ทำแผล', 'น้ำเกลือล้างแผล', 'เจนเชี่ยลไวโอเลต', 'ไฮโดรเจนล้างแผล']
+  },
+  {
+    key: 'กลุ่มยาแก้ท้องเสีย',
+    icon: '🤢',
+    items: ['คาร์บอนแก้ท้องเสีย', 'เกลือแร่ท้องเสีย']
+  },
+  {
+    key: 'กลุ่มยาแก้ปวดท้อง',
+    icon: '🫄',
+    items: ['ยาธาตุน้ำขาว', 'ยาธาตุน้ำแดง', 'มหาหิงค์', 'แอร์เอ็กซ์ (Air-X)', 'ขมิ้นชันแคปซูล', 'ไกร๊ปวอเตอร์/เบบี้ดอล', 'กาวิสคอน', 'อีโนลดกรด', 'แอนตาซิลแบบเม็ด', 'แอนตาซิลแบบน้ำ']
+  },
+  {
+    key: 'กลุ่มยาดม ยาทา เเก้วิงเวียน คัดจมูก',
+    icon: '👃',
+    items: ['ยาดมโป๊ยเซียน', 'พิมเสนน้ำโป๊ยเซียน', 'ยาดมหงส์ไทย', 'แซมบัค', 'วิคส์วาเปอรัป', 'ทิฟฟี่รัป']
+  },
+  {
+    key: 'กลุ่มยาแก้ไอ',
+    icon: '🗣️',
+    items: ['ยาแก้ไออาปาเช่', 'ยาแก้ไอน้ำดำเสือดาว', 'ยาแก้ไอสำหรับเด็กอ้วยอันโอสถ', 'ยาอมมะแว้ง/มะขามป้อม', 'ไอฟี่ยาสมุนไพรแก้ไอ', 'ยาอมอาปาเช่', 'ยาอมสเตรปซิล', 'ยาอมมายซิน Throat', 'ยาอมสมุนไพรมังกรทอง']
+  },
+  {
+    key: 'กลุ่มยาลดน้ำมูก/แก้แพ้',
+    icon: '🤧',
+    items: ['CPM ขนาด 2 mg เช่น มูกฟี่']
+  },
+  {
+    key: 'กลุ่มยาแก้วิงเวียน',
+    icon: '💫',
+    items: ['Dimenhydrinate 50 mg แบบแผง 2 เม็ด']
+  },
+  {
+    key: 'กลุ่มยาระบาย',
+    icon: '🚽',
+    items: ['ยาสวนเด็ก/ผู้ใหญ่ยูนิสัน', 'มะขามแขก']
+  },
+  {
+    key: 'กลุ่มยาทาแก้คัน',
+    icon: '🧴',
+    items: ['คาลาไมน์ทาค้น']
+  },
+  {
+    key: 'กลุ่มยาหม่อง',
+    icon: '🫙',
+    items: ['ยาหม่องตราถ้วยทอง', 'ยาหม่องขาวตราลิงถือลูกท้อ', 'Kopain นวดแก้ปวดยันฮี', 'ยาหม่องเสลดพังพอนสำเภาทอง']
+  },
+  {
+    key: 'ผลิตภัณฑ์สมุนไพร',
+    icon: '🌿',
+    items: ['ฟ้าทะลายโจร', 'ยาหอมเทพจิต', 'ยาหอมตราเด็กในพานทอง']
+  }
+];
+
+const BANNED_DRUG_GROUPS = [
+  {
+    key: 'กลุ่มยาปฏิชีวนะ',
+    icon: '🚫',
+    items: ['เตตระไซคลิน (ฮ็อคมัยซิน/Rotexin)', 'ผงพิเศษตราร่มชูชีพ', 'ยาซัลฟา (Roactim)', 'ยาห้าแสน', 'ยาทีซีมัยซิน']
+  },
+  {
+    key: 'กลุ่มยาแก้ปวด',
+    icon: '⚠️',
+    items: ['พอนสแตน (Ponstan)', 'ไอบูโพรเฟน (Ibuprofen)', 'ไดโคลฟีแนค (Diclofenac)', 'ไพรอกซิแคม (Piroxicam)', 'ยาแก้ปวดเมื่อย/คลายกล้ามเนื้อ']
+  },
+  {
+    key: 'กลุ่มยาห้ามจำหน่ายอื่นๆ',
+    icon: '⛔',
+    items: ['ยาคุมแบบเม็ด', 'ยาซีม่าแบบโลชั่น', 'ยาซีม่าแบบครีม', 'ยาหยุดถ่ายน็อกซี่', 'ยาชุดแก้หวัด', 'ยาอันตรายสำหรับสัตว์']
+  },
+  {
+    key: 'กลุ่มยาไม่มีเลขทะเบียนยา',
+    icon: '❌',
+    items: ['ยาเหยียบยา', 'ยาลมหมอชีพ']
+  }
+];
+
+function enumListHtml(group, currentVal, isBanned = false) {
+  const selected = String(currentVal || '').split(',').map(s => s.trim()).filter(Boolean);
+  return `
+    <div class="enum-group-box ${isBanned ? 'banned' : ''}">
+      <div class="enum-group-title">
+        <span>${group.icon} ${escapeHtml(group.key)}</span>
+      </div>
+      <div class="enum-chips">
+        ${group.items.map(item => `
+          <label class="enum-chip">
+            <input type="checkbox" class="enum-list-chk" data-field="${escapeHtml(group.key)}" value="${escapeHtml(item)}" ${selected.includes(item) ? 'checked' : ''} />
+            <span>${escapeHtml(item)}</span>
+          </label>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function openDrugReferenceModal(section = 'all') {
+  const otcHtml = `
+    <div style="margin-bottom:14px;">
+      <h4 style="color:var(--success); margin-bottom:8px;">✅ ตัวอย่างยาสามัญประจำบ้าน (จำหน่ายในร้านชำได้)</h4>
+      <div class="drug-ref-grid">
+        ${OTC_DRUG_GROUPS.map(g => `
+          <div class="drug-ref-card">
+            <div class="drug-ref-head"><span>${g.icon}</span><span>${escapeHtml(g.key)}</span></div>
+            <ul style="padding-left:18px; font-size:0.84rem; color:var(--text-muted);">
+              ${g.items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}
+            </ul>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+  const bannedHtml = `
+    <div>
+      <h4 style="color:var(--danger); margin-bottom:8px;">🚫 ตัวอย่างยาห้ามจำหน่ายในร้านชำ (ยาอันตราย/ยาชุด/ไม่มีทะเบียน)</h4>
+      <div class="drug-ref-grid">
+        ${BANNED_DRUG_GROUPS.map(g => `
+          <div class="drug-ref-card banned">
+            <div class="drug-ref-head" style="color:var(--danger);"><span>${g.icon}</span><span>${escapeHtml(g.key)}</span></div>
+            <ul style="padding-left:18px; font-size:0.84rem; color:#7f1d1d;">
+              ${g.items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}
+            </ul>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+  const body = section === 'otc' ? otcHtml : (section === 'banned' ? bannedHtml : otcHtml + bannedHtml);
+  const title = section === 'otc'
+    ? '📖 คู่มือตัวอย่างยาสามัญประจำบ้าน'
+    : (section === 'banned' ? '📖 คู่มือตัวอย่างยาห้ามจำหน่ายในร้านชำ' : '📖 คู่มือตัวอย่างยาสามัญประจำบ้าน และยาห้ามจำหน่ายในร้านชำ');
+  const win = window.open('', '_blank', 'width=820,height=680');
+  if (win) {
+    win.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="styles/app.css"></head><body style="padding:18px; background:#f3f7f4;"><div class="card"><div class="card-header"><div class="card-title">${title}</div><button class="btn btn-outline btn-sm" onclick="window.close()">ปิดหน้าต่าง</button></div>${body}</div></body></html>`);
+    win.document.close();
+  }
+}
+
 function pillRadioHtml(name, options, currentVal) {
   return `<div class="pill-group">` + options.map((opt) => {
     const val = typeof opt === 'string' ? opt : opt.value;
@@ -145,6 +292,99 @@ function pillRadioHtml(name, options, currentVal) {
       <span>${escapeHtml(label)}</span>
     </label>`;
   }).join('') + `</div>`;
+}
+
+function photoUploadGroupHtml(title, fieldNames, row) {
+  return `
+    <div class="form-group">
+      <label class="form-label">📷 ${escapeHtml(title)}</label>
+      <div class="photo-grid">
+        ${fieldNames.map((fname, i) => {
+          const val = String(row[fname] || '');
+          const isImg = val.startsWith('data:image');
+          return `
+            <div class="photo-slot" data-photo-field="${escapeHtml(fname)}">
+              <input type="hidden" name="${escapeHtml(fname)}" value="${escapeHtml(val)}" />
+              <input type="file" accept="image/*" class="photo-file-input hidden" />
+              ${isImg
+                ? `<img src="${val}" class="photo-preview" /><button type="button" class="photo-remove" title="ลบรูป">✕</button>`
+                : `<div class="photo-cam-ico">📷</div><div class="photo-slot-lbl">รูปที่ ${i + 1}</div>`
+              }
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function bindPhotoSlots(rootEl) {
+  rootEl.querySelectorAll('.photo-slot').forEach((slot) => {
+    const fileInp = slot.querySelector('.photo-file-input');
+    const hiddenInp = slot.querySelector('input[type="hidden"]');
+
+    const renderSlot = (dataUrl) => {
+      hiddenInp.value = dataUrl || '';
+      const oldImg = slot.querySelector('img.photo-preview');
+      const oldBtn = slot.querySelector('.photo-remove');
+      const oldIco = slot.querySelector('.photo-cam-ico');
+      const oldLbl = slot.querySelector('.photo-slot-lbl');
+      if (oldImg) oldImg.remove();
+      if (oldBtn) oldBtn.remove();
+      if (oldIco) oldIco.remove();
+      if (oldLbl) oldLbl.remove();
+
+      if (dataUrl && dataUrl.startsWith('data:image')) {
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        img.className = 'photo-preview';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'photo-remove';
+        btn.title = 'ลบรูป';
+        btn.textContent = '✕';
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          fileInp.value = '';
+          renderSlot('');
+        };
+        slot.appendChild(img);
+        slot.appendChild(btn);
+      } else {
+        const idxLabel = Array.from(slot.parentElement.children).indexOf(slot) + 1;
+        const ico = document.createElement('div');
+        ico.className = 'photo-cam-ico';
+        ico.textContent = '📷';
+        const lbl = document.createElement('div');
+        lbl.className = 'photo-slot-lbl';
+        lbl.textContent = `รูปที่ ${idxLabel}`;
+        slot.appendChild(ico);
+        slot.appendChild(lbl);
+      }
+    };
+
+    const existingRemove = slot.querySelector('.photo-remove');
+    if (existingRemove) {
+      existingRemove.onclick = (e) => {
+        e.stopPropagation();
+        fileInp.value = '';
+        renderSlot('');
+      };
+    }
+
+    slot.addEventListener('click', (e) => {
+      if (e.target.classList.contains('photo-remove')) return;
+      fileInp.click();
+    });
+
+    fileInp.addEventListener('change', async () => {
+      if (fileInp.files && fileInp.files[0]) {
+        showToast('กำลังย่อขนาดรูปภาพ...');
+        const dataUrl = await readImageCompressed(fileInp.files[0], 720);
+        renderSlot(dataUrl);
+      }
+    });
+  });
 }
 
 // ==================== 1. STORE FORM ====================
@@ -285,6 +525,7 @@ function openStoreForm(editIndex = null) {
       showToast('อัปเดตข้อมูลร้านชำเรียบร้อย');
     } else {
       await AppDB.addRow('ทะเบียนร้านชำ', updated);
+      sendTelegramNotification('เพิ่มร้านใหม่', updated, AppState.user);
       showToast('เพิ่มร้านชำใหม่เรียบร้อย');
     }
     closeModal();
@@ -502,6 +743,7 @@ function openInspectionForm(tableName = 'แบบสำรวจ', editIndex = 
             <label class="form-label">ข้อเสนอแนะ/คำแนะนำ (อาหาร)</label>
             <textarea class="form-control" name="ข้อเสนอแนะ/คำแนะนำ(ยกตัวอย่างข้อบกพร่อง รายการอาหารที่พบไม่ถูกต้อง)">${escapeHtml(row['ข้อเสนอแนะ/คำแนะนำ(ยกตัวอย่างข้อบกพร่อง รายการอาหารที่พบไม่ถูกต้อง)'] || '')}</textarea>
           </div>
+          ${photoUploadGroupHtml('ภาพผลิตภัณฑ์อาหาร (สูงสุด 3 รูป)', ['ภาพผลิตภัณฑ์อาหาร(1)', 'ภาพผลิตภัณฑ์อาหาร(2)', 'ภาพผลิตภัณฑ์อาหาร(3)'], row)}
         </div>
       </div>
 
@@ -528,6 +770,7 @@ function openInspectionForm(tableName = 'แบบสำรวจ', editIndex = 
               <input type="text" class="form-control" name="ข้อเสนอแนะ/คำแนะนำผลิตภัณฑ์เครื่องสำอาง" value="${escapeHtml(row['ข้อเสนอแนะ/คำแนะนำผลิตภัณฑ์เครื่องสำอาง'] || '')}" />
             </div>
           </div>
+          ${photoUploadGroupHtml('ภาพผลิตภัณฑ์เครื่องสำอาง (สูงสุด 3 รูป)', ['ภาพผลิตภัณฑ์เครื่องสำอาง(1)', 'ภาพผลิตภัณฑ์เครื่องสำอาง(2)', 'ภาพผลิตภัณฑ์เครื่องสำอาง(3)'], row)}
           <hr style="border:none; border-top:1px dashed var(--border); margin:12px 0;" />
           ${qHazard.map(q => {
             const k = getHeaderKey(q);
@@ -536,6 +779,7 @@ function openInspectionForm(tableName = 'แบบสำรวจ', editIndex = 
               ${pillRadioHtml(k, scoreOpts, row[k])}
             </div>`;
           }).join('')}
+          ${photoUploadGroupHtml('ภาพวัตถุอันตราย (สูงสุด 3 รูป)', ['ภาพวัตถุอันตราย(1)', 'ภาพวัตถุอันตราย(2)', 'ภาพวัตถุอันตราย(3)'], row)}
         </div>
       </div>
 
@@ -552,24 +796,46 @@ function openInspectionForm(tableName = 'แบบสำรวจ', editIndex = 
               ${pillRadioHtml(k, yesNoOpts, row[k])}
             </div>`;
           }).join('')}
+
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:14px 0 8px;">
+            <h4 style="color:var(--primary-dark); margin:0;">✅ รายการยาสามัญประจำบ้านที่พบ</h4>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openDrugReferenceModal('otc')">📖 ดูคู่มือตัวอย่างยาสามัญ</button>
+          </div>
+          ${OTC_DRUG_GROUPS.map(g => enumListHtml(g, row[g.key], false)).join('')}
+
+          <div class="form-group">
+            <label class="form-label">ยาสามัญอื่นๆ (ระบุ)</label>
+            <input type="text" class="form-control" name="ยาสามัญอื่นๆ(ระบุ)" value="${escapeHtml(row['ยาสามัญอื่นๆ(ระบุ)'] || '')}" />
+          </div>
+          ${photoUploadGroupHtml('รูปภาพยาสามัญ (สูงสุด 3 รูป)', ['รูปภาพยาสามัญ(1)', 'รูปภาพยาสามัญ(2)', 'รูปภาพยาสามัญ(3)'], row)}
+
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:16px 0 8px;">
+            <h4 style="color:var(--danger); margin:0;">🚫 รายการยาห้ามจำหน่ายในร้านชำที่พบ</h4>
+            <button type="button" class="btn btn-danger btn-sm" onclick="openDrugReferenceModal('banned')">📖 ดูคู่มือตัวอย่างยาห้ามจำหน่าย</button>
+          </div>
+          ${BANNED_DRUG_GROUPS.map(g => enumListHtml(g, row[g.key], true)).join('')}
+
           <div class="grid-2">
-            <div class="form-group">
-              <label class="form-label">ยาสามัญอื่นๆ (ระบุ)</label>
-              <input type="text" class="form-control" name="ยาสามัญอื่นๆ(ระบุ)" value="${escapeHtml(row['ยาสามัญอื่นๆ(ระบุ)'] || '')}" />
-            </div>
             <div class="form-group">
               <label class="form-label">ยาอันตรายอื่นๆ (ระบุ)</label>
               <input type="text" class="form-control" name="ยาอันตรายอื่นๆ (ระบุ)" value="${escapeHtml(row['ยาอันตรายอื่นๆ (ระบุ)'] || '')}" />
             </div>
             <div class="form-group">
               <label class="form-label">แหล่งที่มาของยา</label>
-              <input type="text" class="form-control" name="แหล่งที่มาของยา" value="${escapeHtml(row['แหล่งที่มาของยา'] || '')}" placeholder="เช่น ร้านขายยา / รถเร่ / ไม่มียาจำหน่าย" />
-            </div>
-            <div class="form-group">
-              <label class="form-label">ระบุรายละเอียดที่มา (ชื่อร้าน/ป้ายทะเบียนรถ)</label>
-              <input type="text" class="form-control" name="ระบุ (รายละเอียดที่มา เช่น ชื่อร้าน ป้ายทะเบียนรถ)" value="${escapeHtml(row['ระบุ (รายละเอียดที่มา เช่น ชื่อร้าน ป้ายทะเบียนรถ)'] || '')}" />
+              <select class="form-control" name="แหล่งที่มาของยา">
+                <option value="">-- เลือกแหล่งที่มาของยา --</option>
+                ${['ร้านขายยาต่างจังหวัด', 'ร้านขายยาต่างอำเภอ', 'ร้านขายยาในอำเภอ', 'รถขนยามาส่ง', 'ร้านชำขายส่ง', 'ไม่มียาจำหน่าย']
+                  .concat(row['แหล่งที่มาของยา'] && !['ร้านขายยาต่างจังหวัด', 'ร้านขายยาต่างอำเภอ', 'ร้านขายยาในอำเภอ', 'รถขนยามาส่ง', 'ร้านชำขายส่ง', 'ไม่มียาจำหน่าย'].includes(row['แหล่งที่มาของยา']) ? [row['แหล่งที่มาของยา']] : [])
+                  .map(opt => `<option value="${escapeHtml(opt)}" ${row['แหล่งที่มาของยา'] === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`)
+                  .join('')}
+              </select>
             </div>
           </div>
+          <div class="form-group">
+            <label class="form-label">ระบุรายละเอียดที่มา (ชื่อร้าน/ป้ายทะเบียนรถ)</label>
+            <input type="text" class="form-control" name="ระบุ (รายละเอียดที่มา เช่น ชื่อร้าน ป้ายทะเบียนรถ)" value="${escapeHtml(row['ระบุ (รายละเอียดที่มา เช่น ชื่อร้าน ป้ายทะเบียนรถ)'] || '')}" />
+          </div>
+          ${photoUploadGroupHtml('รูปภาพยาห้ามจำหน่าย (สูงสุด 3 รูป)', ['รูปภาพยาห้ามจำหน่าย(1)', 'รูปภาพยาห้ามจำหน่าย(2)', 'รูปภาพยาห้ามจำหน่าย(3)'], row)}
         </div>
       </div>
 
@@ -672,6 +938,9 @@ function openInspectionForm(tableName = 'แบบสำรวจ', editIndex = 
     }
   });
 
+  // Init photo upload slots
+  bindPhotoSlots(document.getElementById('inspectionForm'));
+
   // Init signature pads
   const padOwner = initSignaturePad('sigOwner', row['ลายมือชื่อผู้ดำเนินกิจการ']);
   const offSigKey = isVhv ? 'ลายมือชื่อ อสม.(1)' : 'ลายมือชื่อพนักงานเจ้าหน้าที่(1)';
@@ -685,6 +954,18 @@ function openInspectionForm(tableName = 'แบบสำรวจ', editIndex = 
     const fd = new FormData(form);
     const updated = { ...row };
     for (const [k, v] of fd.entries()) updated[k] = v;
+
+    // Collect multi-select EnumList drug groups
+    const enumMap = {};
+    [...OTC_DRUG_GROUPS, ...BANNED_DRUG_GROUPS].forEach(g => { enumMap[g.key] = []; });
+    form.querySelectorAll('.enum-list-chk:checked').forEach(chk => {
+      const f = chk.dataset.field;
+      if (enumMap[f]) enumMap[f].push(chk.value);
+    });
+    for (const [k, arr] of Object.entries(enumMap)) {
+      updated[k] = arr.join(' , ');
+    }
+
     updated['ผู้บันทึก'] = AppState.user.phone || '';
     if (isVhv) updated['dateupdate'] = nowThaiDateTime();
     if (padOwner) updated['ลายมือชื่อผู้ดำเนินกิจการ'] = padOwner.toDataURL();
@@ -695,6 +976,7 @@ function openInspectionForm(tableName = 'แบบสำรวจ', editIndex = 
       showToast('อัปเดตแบบสำรวจเรียบร้อย');
     } else {
       await AppDB.addRow(tableName, updated);
+      sendTelegramNotification(isVhv ? 'อสม.ตรวจร้าน' : 'จนท.ตรวจร้าน', updated, AppState.user);
       showToast('บันทึกแบบสำรวจใหม่เรียบร้อย');
     }
     closeModal();
@@ -838,6 +1120,7 @@ function openHomeVisitForm(editIndex = null) {
       showToast('อัปเดตข้อมูลเยี่ยมบ้านเรียบร้อย');
     } else {
       await AppDB.addRow('เยี่ยมบ้าน', updated);
+      sendTelegramNotification('เยี่ยมบ้าน', updated, AppState.user);
       showToast('บันทึกข้อมูลเยี่ยมบ้านเรียบร้อย');
     }
     closeModal();
