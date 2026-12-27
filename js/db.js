@@ -45,22 +45,31 @@ const AppDB = {
 
   async initSupabase() {
     const cfg = window.APP_CONFIG || {};
-    if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || typeof window.supabase === 'undefined') {
+    if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) {
+      this.cloudError = 'ยังไม่ได้ใส่ URL หรือ Key ใน js/config.js';
+      return;
+    }
+    if (typeof window.supabase === 'undefined') {
+      this.cloudError = 'โหลด Supabase SDK ไม่สำเร็จ (ตรวจสอบอินเทอร์เน็ต)';
       return;
     }
     try {
-      this.supabase = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+      const cleanUrl = String(cfg.SUPABASE_URL).trim().replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
+      this.supabase = window.supabase.createClient(cleanUrl, cfg.SUPABASE_ANON_KEY.trim());
       // Test connection & load tables if non-empty
       const { data: testStores, error } = await this.supabase.from('stores').select('id').limit(1);
       if (error) {
+        this.cloudError = error.message;
         console.warn('Supabase error:', error.message);
         return;
       }
       this.cloudConnected = true;
+      this.cloudError = '';
       if (testStores && testStores.length > 0) {
         await this.loadAllFromSupabase();
       }
     } catch (e) {
+      this.cloudError = e.message;
       console.warn('Supabase init failed:', e);
     }
   },
