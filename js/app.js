@@ -242,8 +242,12 @@ function renderHome(container) {
 
     <div class="card">
       <div class="card-header">
-        <div class="card-title">🗺️ แผนที่พิกัดร้านชำ อำเภอเทพา</div>
-        <span class="badge badge-info" id="mapCountBadge">กำลังโหลดแผนที่...</span>
+        <div class="card-title">🗺️ แผนที่ดาวเทียมพิกัดร้านชำ อำเภอเทพา</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span class="badge badge-danger" id="mapRedBadge">🔴 มียาอันตราย: 0</span>
+          <span class="badge badge-success" id="mapGreenBadge">🟢 ไม่พบยาอันตราย: 0</span>
+          <span class="badge badge-info" id="mapCountBadge">กำลังโหลดแผนที่...</span>
+        </div>
       </div>
       <div id="homeMap" class="map-box"></div>
     </div>
@@ -252,42 +256,112 @@ function renderHome(container) {
   initHomeMap(stores);
 }
 
+function storeHasDangerousDrugs(inspList) {
+  const noKeys = [
+    '2.ไม่จำหน่ายยาอันตราย เช่น NSAID (ยาแก้ปวดเมื่อย ยาบรูเฟน)  ยาปฏิชีวนะ',
+    '3.ไม่จำหน่ายยาควบคุมพิเศษ เช่น สเตียรอยด์',
+    '4.ไม่จำหน่ายยาบรรจุเสร็จที่มิใช่ยาอันตรายหรือยาควบคุมพิเศษ',
+    '5.ไม่จำหน่ายยาชุด'
+  ];
+  const listKeys = [
+    'กลุ่มยาปฏิชีวนะ',
+    'กลุ่มยาแก้ปวด',
+    'กลุ่มยาห้ามจำหน่ายอื่นๆ',
+    'กลุ่มยาไม่มีเลขทะเบียนยา',
+    'ยาอันตรายอื่นๆ (ระบุ)'
+  ];
+  for (const r of inspList) {
+    for (const k of noKeys) {
+      if (String(r[k] || '').trim() === 'ไม่ใช่') return true;
+    }
+    for (const k of listKeys) {
+      const v = String(r[k] || '').trim();
+      if (v && v !== '-' && v !== '_' && v !== 'ไม่มี' && v !== 'ไม่มียาจำหน่าย') return true;
+    }
+  }
+  return false;
+}
+
 function initHomeMap(stores) {
   const mapEl = document.getElementById('homeMap');
   if (!mapEl || typeof L === 'undefined') {
     document.getElementById('mapCountBadge').textContent = 'ไม่พบไลบรารีแผนที่ (โหมดออฟไลน์)';
     return;
   }
-  const map = L.map('homeMap').setView([6.8615, 100.925], 11);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap'
-  }).addTo(map);
+
+  // Group inspections by store name to check dangerous drugs
+  const inspByStore = {};
+  const allInsp = [...AppDB.getRows('แบบสำรวจ'), ...AppDB.getRows('แบบสำรวจ อสม.')];
+  allInsp.forEach((r) => {
+    const name = String(r['ชื่อร้าน'] || '').trim().toLowerCase();
+    if (!name) return;
+    if (!inspByStore[name]) inspByStore[name] = [];
+    inspByStore[name].push(r);
+  });
+
+  const satelliteLayer = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    { attribution: 'Tiles &copy; Esri', maxZoom: 19 }
+  );
+  const labelsLayer = L.tileLayer(
+    'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 19 }
+  );
+  const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap',
+    maxZoom: 19
+  });
+
+  const map = L.map('homeMap', {
+    center: [6.8615, 100.925],
+    zoom: 11,
+    layers: [satelliteLayer, labelsLayer]
+  });
+
+  L.control.layers(
+    { '🛰️ ภาพดาวเทียม': satelliteLayer, '🗺️ แผนที่ถนน': osmLayer },
+    { '🏷️ ชื่อสถานที่': labelsLayer }
+  ).addTo(map);
 
   let plotted = 0;
+  let redCount = 0;
+  let greenCount = 0;
+
   stores.forEach((s, idx) => {
     const coords = parseCoords(s['พิกัด']);
     if (!coords) return;
     plotted++;
-    const isOpen = s['สถานะร้าน'] === 'เปิด';
+
+    const key = String(s['ชื่อร้าน'] || '').trim().toLowerCase();
+    const hasDanger = storeHasDangerousDrugs(inspByStore[key] || []);
+    if (hasDanger) redCount++;
+    else greenCount++;
+
     const marker = L.circleMarker(coords, {
-      radius: 6,
-      color: isOpen ? '#0b6b3a' : '#d93025',
-      fillColor: isOpen ? '#22c55e' : '#ef4444',
-      fillOpacity: 0.85,
-      weight: 1.5
+      radius: 7,
+      color: hasDanger ? '#991b1b' : '#14532d',
+      fillColor: hasDanger ? '#ef4444' : '#22c55e',
+      fillOpacity: 0.9,
+      weight: 2
     }).addTo(map);
 
     marker.bindPopup(`
-      <div style="font-family:Sarabun,sans-serif; min-width:190px;">
+      <div style="font-family:Sarabun,sans-serif; min-width:200px;">
         <strong>${escapeHtml(s['ชื่อร้าน'])}</strong><br/>
         <small>${escapeHtml(s['รพ.สต./PCU'])} • ม.${escapeHtml(s['หมู่'])} ต.${escapeHtml(s['ตำบล'])}</small><br/>
-        <small>สถานะ: ${escapeHtml(s['สถานะร้าน'] || '-')}</small><br/>
-        <button onclick="openStoreDetail(${idx})" style="margin-top:6px; padding:4px 10px; background:#0b6b3a; color:#fff; border:none; border-radius:6px; cursor:pointer;">ดูรายละเอียด / ตรวจร้าน</button>
+        <div style="margin:4px 0;">
+          <span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; background:${hasDanger ? '#fdecea' : '#dcfce7'}; color:${hasDanger ? '#d93025' : '#15803d'};">
+            ${hasDanger ? '🔴 พบยาอันตราย' : '🟢 ไม่พบยาอันตราย'}
+          </span>
+        </div>
+        <button onclick="openStoreDetail(${idx})" style="margin-top:4px; padding:5px 10px; background:#0b6b3a; color:#fff; border:none; border-radius:6px; cursor:pointer; width:100%;">ดูรายละเอียด / ตรวจร้าน</button>
       </div>
     `);
   });
 
-  document.getElementById('mapCountBadge').textContent = `แสดง ${plotted.toLocaleString()} ร้านที่มีพิกัด GPS`;
+  document.getElementById('mapRedBadge').textContent = `🔴 มียาอันตราย: ${redCount.toLocaleString()}`;
+  document.getElementById('mapGreenBadge').textContent = `🟢 ไม่พบยาอันตราย: ${greenCount.toLocaleString()}`;
+  document.getElementById('mapCountBadge').textContent = `รวม ${plotted.toLocaleString()} ร้าน`;
 }
 
 // ==================== STORES VIEW ====================
