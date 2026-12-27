@@ -122,6 +122,12 @@ function enterApp() {
   document.getElementById('userName').textContent = name;
   document.getElementById('userRole').textContent = scopeText;
 
+  // Hide จนท. menu items when logged in as อสม.
+  const isVhvUser = level === 'อสม.';
+  document.querySelectorAll('[data-view="survey"]').forEach((el) => {
+    el.classList.toggle('hidden', isVhvUser);
+  });
+
   updateNavBadges();
   switchView('home');
 }
@@ -164,8 +170,9 @@ function renderCurrentView() {
 
 // ==================== HOME VIEW ====================
 function renderHome(container) {
+  const isVhvUser = AppState.user && AppState.user.level === 'อสม.';
   const stores = AppDB.getScopedRows('ทะเบียนร้านชำ', AppState.user);
-  const surveys = AppDB.getScopedRows('แบบสำรวจ', AppState.user);
+  const surveys = isVhvUser ? [] : AppDB.getScopedRows('แบบสำรวจ', AppState.user);
   const vhvSurveys = AppDB.getScopedRows('แบบสำรวจ อสม.', AppState.user);
   const visits = AppDB.getScopedRows('เยี่ยมบ้าน', AppState.user);
 
@@ -183,13 +190,14 @@ function renderHome(container) {
           <div class="kpi-label">ร้านชำทั้งหมด (เปิด ${openStores})</div>
         </div>
       </div>
+      ${isVhvUser ? '' : `
       <div class="kpi-card" onclick="switchView('survey')">
         <div class="kpi-icon" style="background:#e0f2fe; color:#0369a1;">📋</div>
         <div>
           <div class="kpi-val">${surveys.length.toLocaleString()}</div>
           <div class="kpi-label">แบบสำรวจ (เจ้าหน้าที่)</div>
         </div>
-      </div>
+      </div>`}
       <div class="kpi-card" onclick="switchView('surveyVhv')">
         <div class="kpi-icon" style="background:#fef3c7; color:#d97706;">🤝</div>
         <div>
@@ -218,13 +226,14 @@ function renderHome(container) {
         <div class="card-title">เมนูหลัก (คบส.เทพา Smart App)</div>
       </div>
       <div class="menu-grid" style="margin-bottom:0;">
+        ${isVhvUser ? '' : `
         <button class="menu-tile" onclick="openInspectionForm('แบบสำรวจ')">
           <div class="menu-tile-icon">📝</div>
           <div>
             <div class="menu-tile-title">บันทึกตรวจร้านชำ (จนท.)</div>
             <div class="menu-tile-desc">แบบสำรวจสถานที่ ผลิตภัณฑ์ ยา ความรู้</div>
           </div>
-        </button>
+        </button>`}
         <button class="menu-tile" onclick="openInspectionForm('แบบสำรวจ อสม.')">
           <div class="menu-tile-icon" style="background:#d97706;">🤝</div>
           <div>
@@ -466,7 +475,7 @@ function renderStores(container) {
                 ${r['จำหน่าย'] ? `<span class="badge badge-neutral">${escapeHtml(r['จำหน่าย'])}</span>` : ''}
               </div>
               <div class="m-card-actions" onclick="event.stopPropagation()">
-                <button class="btn btn-primary btn-sm" onclick="openInspectionForm('แบบสำรวจ', null, AppDB.getRows('ทะเบียนร้านชำ')[${idx}])">📋 ตรวจ (จนท.)</button>
+                ${AppState.user && AppState.user.level === 'อสม.' ? '' : `<button class="btn btn-primary btn-sm" onclick="openInspectionForm('แบบสำรวจ', null, AppDB.getRows('ทะเบียนร้านชำ')[${idx}])">📋 ตรวจ (จนท.)</button>`}
                 <button class="btn btn-accent btn-sm" onclick="openInspectionForm('แบบสำรวจ อสม.', null, AppDB.getRows('ทะเบียนร้านชำ')[${idx}])">🤝 ตรวจ (อสม.)</button>
               </div>
             </div>
@@ -501,7 +510,7 @@ function openStoreDetail(idx) {
   const footer = `
     <button class="btn btn-outline" onclick="closeModal(); openStoreForm(${idx})">✏️ แก้ไขข้อมูล</button>
     <button class="btn btn-accent" onclick="closeModal(); openInspectionForm('แบบสำรวจ อสม.', null, AppDB.getRows('ทะเบียนร้านชำ')[${idx}])">🤝 ตรวจร้าน (อสม.)</button>
-    <button class="btn btn-primary" onclick="closeModal(); openInspectionForm('แบบสำรวจ', null, AppDB.getRows('ทะเบียนร้านชำ')[${idx}])">📋 ตรวจร้าน (จนท.)</button>
+    ${AppState.user && AppState.user.level === 'อสม.' ? '' : `<button class="btn btn-primary" onclick="closeModal(); openInspectionForm('แบบสำรวจ', null, AppDB.getRows('ทะเบียนร้านชำ')[${idx}])">📋 ตรวจร้าน (จนท.)</button>`}
   `;
   openModal(`🏪 ${r['ชื่อร้าน']}`, body, footer);
 }
@@ -735,8 +744,9 @@ function renderHomeVisits(container) {
 
 // ==================== REPORTS VIEW ====================
 function renderReports(container) {
+  const isVhvUser = AppState.user && AppState.user.level === 'อสม.';
   const stores = AppDB.getScopedRows('ทะเบียนร้านชำ', AppState.user);
-  const surveys = AppDB.getScopedRows('แบบสำรวจ', AppState.user);
+  const surveys = isVhvUser ? [] : AppDB.getScopedRows('แบบสำรวจ', AppState.user);
   const vhv = AppDB.getScopedRows('แบบสำรวจ อสม.', AppState.user);
   const isAdmin = AppState.user && AppState.user.level === 'Admin';
 
@@ -774,6 +784,7 @@ function renderReports(container) {
             ${AppDB.cloudConnected ? '☁️ เชื่อมต่อ Supabase แล้ว' : (AppDB.cloudError ? '⚠️ Supabase: ' + escapeHtml(AppDB.cloudError) : '💾 โหมดออฟไลน์ (ยังไม่ตั้งค่า Supabase)')}
           </span>
           ${isAdmin && AppDB.cloudConnected ? `<button class="btn btn-accent btn-sm" id="btnSeedSupabase" onclick="runSeedSupabase()">☁️ ซิงค์ข้อมูลตั้งต้นขึ้น Supabase</button>` : ''}
+          ${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="testTelegramNotify()">📲 ทดสอบแจ้งเตือน Telegram</button>` : ''}
           <button class="btn btn-primary btn-sm" onclick="AppDB.exportExcel(AppState.user)">📥 ส่งออก Excel (.xlsx)</button>
           ${isAdmin ? `<button class="btn btn-danger btn-sm" onclick="confirmResetDb()">🔄 รีเซ็ตกลับเป็นฐานข้อมูลตั้งต้น</button>` : ''}
         </div>
@@ -843,6 +854,16 @@ function renderReports(container) {
       options: { responsive: true, maintainAspectRatio: false, plugins: { title: { display: true, text: 'สัดส่วนสรุปผลการตรวจร้านชำทั้งหมด' } } }
     }));
   }
+}
+
+async function testTelegramNotify() {
+  const cfg = window.APP_CONFIG || {};
+  if (!cfg.TELEGRAM_BOT_TOKEN || !cfg.TELEGRAM_CHAT_ID) {
+    alert('กรุณาใส่ TELEGRAM_BOT_TOKEN และ TELEGRAM_CHAT_ID ในไฟล์ js/config.js ก่อนครับ');
+    return;
+  }
+  await sendTelegramNotification('ทดสอบการแจ้งเตือนระบบ คบส.เทพา Smart App', {}, AppState.user);
+  showToast('ส่งข้อความทดสอบไปยังกลุ่ม Telegram แล้ว');
 }
 
 async function runSeedSupabase() {
