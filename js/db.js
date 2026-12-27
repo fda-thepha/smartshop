@@ -343,9 +343,10 @@ const AppDB = {
     }
     const wb = XLSX.utils.book_new();
     const isAdmin = !user || user.level === 'Admin';
+    const isVhvUser = user && user.level === 'อสม.';
     const exportTables = isAdmin
       ? TABLES
-      : TABLES.filter((t) => t !== 'Account');
+      : TABLES.filter((t) => t !== 'Account' && !(isVhvUser && t === 'แบบสำรวจ'));
 
     for (const t of exportTables) {
       const rawRows = user ? this.getScopedRows(t, user) : this.getRows(t);
@@ -408,4 +409,67 @@ function showToast(msg) {
   el.textContent = msg;
   c.appendChild(el);
   setTimeout(() => el.remove(), 3200);
+}
+
+async function sendTelegramNotification(activityType, record, user) {
+  const cfg = window.APP_CONFIG || {};
+  const token = String(cfg.TELEGRAM_BOT_TOKEN || '').trim();
+  const chatId = String(cfg.TELEGRAM_CHAT_ID || '').trim();
+  if (!token || !chatId) return;
+
+  const actor = user ? `${user['ชื่อ-สกุล'] || '-'} (${user.level || '-'})` : '-';
+  const unit = (record && (record['รพ.สต./PCU'] || record['รพ.สต.'])) || (user && user['หน่วยบริการ']) || '-';
+  const timeStr = nowThaiDateTime();
+  let text = '';
+
+  if (activityType === 'เพิ่มร้านใหม่') {
+    text = [
+      `🏪 <b>เพิ่มร้านชำใหม่</b>`,
+      `• ชื่อร้าน: <b>${escapeHtml(record['ชื่อร้าน'] || '-')}</b>`,
+      `• เจ้าของร้าน: ${escapeHtml(record['ชื่อเจ้าของร้าน'] || '-')}`,
+      `• พื้นที่: ${escapeHtml(unit)} ม.${escapeHtml(record['หมู่'] || '-')} ต.${escapeHtml(record['ตำบล'] || '-')}`,
+      `• จำหน่าย: ${escapeHtml(record['จำหน่าย'] || '-')}`,
+      `• ผู้บันทึก: ${escapeHtml(actor)}`,
+      `• เวลา: ${timeStr}`
+    ].join('\n');
+  } else if (activityType === 'จนท.ตรวจร้าน' || activityType === 'อสม.ตรวจร้าน') {
+    const icon = activityType === 'อสม.ตรวจร้าน' ? '🤝' : '📋';
+    const result = record['สรุปผลการตรวจ'] || '-';
+    const follow = record['เห็นควรให้เจ้าหน้าที่ รพ.สต./อำเภอตรวจร้านชำเพิ่มเติม'] || '-';
+    text = [
+      `${icon} <b>${activityType}</b>`,
+      `• ชื่อร้าน: <b>${escapeHtml(record['ชื่อร้าน'] || '-')}</b>`,
+      `• พื้นที่: ${escapeHtml(unit)} ม.${escapeHtml(record['หมู่'] || '-')} ต.${escapeHtml(record['ตำบล'] || '-')}`,
+      `• ผลการตรวจ: <b>${escapeHtml(result)}</b> (ตรวจซ้ำ: ${escapeHtml(follow)})`,
+      `• ผู้ตรวจ/บันทึก: ${escapeHtml(actor)}`,
+      `• เวลา: ${timeStr}`
+    ].join('\n');
+  } else if (activityType === 'เยี่ยมบ้าน') {
+    const res = record['2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน'] || '-';
+    const steroid = record['ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น'] || '-';
+    text = [
+      `🏡 <b>บันทึกเยี่ยมบ้านผู้ป่วย</b>`,
+      `• ผู้ป่วย: <b>${escapeHtml(record['ชื่อ-สกุล ผู้ป่วย'] || '-')}</b> (อายุ ${escapeHtml(record['อายุ(ปี)'] || '-')} ปี)`,
+      `• พื้นที่: ${escapeHtml(unit)} ม.${escapeHtml(record['หมู่ที่'] || '-')} ต.${escapeHtml(record['ตำบล'] || '-')}`,
+      `• ผลตรวจผลิตภัณฑ์: <b>${escapeHtml(res)}</b> (สเตียรอยด์: ${escapeHtml(steroid)})`,
+      `• ผู้เยี่ยม: ${escapeHtml(actor)}`,
+      `• เวลา: ${timeStr}`
+    ].join('\n');
+  } else {
+    text = `🔔 <b>${escapeHtml(activityType)}</b>\n• ผู้บันทึก: ${escapeHtml(actor)}\n• เวลา: ${timeStr}`;
+  }
+
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        parse_mode: 'HTML'
+      })
+    });
+  } catch (e) {
+    console.warn('Telegram notify failed:', e);
+  }
 }
