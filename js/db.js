@@ -1,0 +1,314 @@
+// Data layer: Loads initial data from window.INITIAL_DB and persists changes in IndexedDB
+const DB_NAME = 'ThephaSmartFDA_DB';
+const DB_VERSION = 1;
+const TABLES = ['Account', 'ทะเบียนร้านชำ', 'แบบสำรวจ', 'แบบสำรวจ อสม.', 'เยี่ยมบ้าน'];
+const SB_TABLE_MAP = {
+  'Account': 'accounts',
+  'ทะเบียนร้านชำ': 'stores',
+  'แบบสำรวจ': 'surveys',
+  'แบบสำรวจ อสม.': 'surveys_vhv',
+  'เยี่ยมบ้าน': 'home_visits'
+};
+
+const AppDB = {
+  idb: null,
+  supabase: null,
+  cloudConnected: false,
+  data: {
+    Account: [],
+    'ทะเบียนร้านชำ': [],
+    'แบบสำรวจ': [],
+    'แบบสำรวจ อสม.': [],
+    'เยี่ยมบ้าน': []
+  },
+  headers: {},
+
+  async init() {
+    const raw = window.INITIAL_DB || {};
+    for (const t of TABLES) {
+      this.headers[t] = (raw[t] && raw[t].headers) ? raw[t].headers : [];
+      this.data[t] = (raw[t] && raw[t].rows) ? raw[t].rows : [];
+    }
+
+    await this.openIDB();
+    // Load any saved overrides/additions from IndexedDB
+    for (const t of TABLES) {
+      const saved = await this.idbGet('tables', t);
+      if (saved && Array.isArray(saved.rows) && saved.rows.length > 0) {
+        this.data[t] = saved.rows;
+      }
+    }
+
+    // Connect to Supabase if configured
+    await this.initSupabase();
+  },
+
+  async initSupabase() {
+    const cfg = window.APP_CONFIG || {};
+    if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || typeof window.supabase === 'undefined') {
+      return;
+    }
+    try {
+      this.supabase = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+      // Test connection & load tables if non-empty
+      const { data: testStores, error } = await this.supabase.from('stores').select('id').limit(1);
+      if (error) {
+        console.warn('Supabase error:', error.message);
+        return;
+      }
+      this.cloudConnected = true;
+      if (testStores && testStores.length > 0) {
+        await this.loadAllFromSupabase();
+      }
+    } catch (e) {
+      console.warn('Supabase init failed:', e);
+    }
+  },
+
+  async fetchAllRowsSupabase(sbTable) {
+    let all = [];
+    let from = 0;
+    const step = 1000;
+    while (true) {
+      const { data, error } = await this.supabase
+        .from(sbTable)
+        .select('id, data')
+        .order('id', { ascending: false })
+        .range(from, from + step - 1);
+      if (error || !data || data.length === 0) break;
+      all = all.concat(data.map(item => ({ ...item.data, _sb_id: item.id })));
+      if (data.length < step) break;
+      from += step;
+    }
+    return all;
+  },
+
+  async loadAllFromSupabase() {
+    if (!this.supabase) return;
+    for (const t of TABLES) {
+      const sbTable = SB_TABLE_MAP[t];
+      const rows = await this.fetchAllRowsSupabase(sbTable);
+      if (rows.length > 0) {
+        this.data[t] = rows;
+        await this.saveTable(t);
+      }
+    }
+  },
+
+  async seedToSupabase(onProgress) {
+    if (!this.supabase) throw new Error('ยังไม่ได้ตั้งค่า Supabase ในไฟล์ js/config.js');
+    const raw = window.INITIAL_DB || {};
+    for (const t of TABLES) {
+      const sbTable = SB_TABLE_MAP[t];
+      const { count } = await this.supabase.from(sbTable).select('*', { count: 'exact', head: true });
+      if (count && count > 0) continue; // skip already seeded tables
+      const rows = (raw[t] && raw[t].rows) ? raw[t].rows : [];
+      const batchSize = 100;
+      for (let i = 0; i < rows.length; i += batchSize) {
+        const chunk = rows.slice(i, i + batchSize).map(r => {
+          if (t === 'Account') return { phone: String(r.phone || ''), data: r };
+          if (t === 'ทะเบียนร้านชำ') return { store_id: String(r.ID || ''), data: r };
+          return { data: r };
+        });
+        const { error } = await this.supabase.from(sbTable).insert(chunk);
+        if (error) throw error;
+        if (onProgress) onProgress(`กำลังอัปโหลด ${t}: ${Math.min(i + batchSize, rows.length)} / ${rows.length}`);
+      }
+    }
+    await this.loadAllFromSupabase();
+  },
+
+  openIDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains('tables')) {
+          db.createObjectStore('tables', { keyPath: 'name' });
+        }
+      };
+      req.onsuccess = (e) => {
+        this.idb = e.target.result;
+        resolve();
+      };
+      req.onerror = () => resolve(); // fallback to in-memory if IDB unavailable
+    });
+  },
+
+  idbGet(storeName, key) {
+    return new Promise((resolve) => {
+      if (!this.idb) return resolve(null);
+      try {
+        const tx = this.idb.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  },
+
+  idbPut(storeName, value) {
+    return new Promise((resolve) => {
+      if (!this.idb) return resolve();
+      try {
+        const tx = this.idb.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).put(value);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  },
+
+  async saveTable(tableName) {
+    await this.idbPut('tables', { name: tableName, rows: this.data[tableName], updatedAt: Date.now() });
+  },
+
+  getRows(tableName) {
+    return this.data[tableName] || [];
+  },
+
+  async addRow(tableName, rowObj) {
+    if (!this.data[tableName]) this.data[tableName] = [];
+    const clean = { ...rowObj };
+    delete clean._sb_id;
+    if (this.cloudConnected && this.supabase) {
+      const sbTable = SB_TABLE_MAP[tableName];
+      const payload = tableName === 'Account'
+        ? { phone: String(clean.phone || ''), data: clean }
+        : tableName === 'ทะเบียนร้านชำ'
+          ? { store_id: String(clean.ID || ''), data: clean }
+          : { data: clean };
+      const { data, error } = await this.supabase.from(sbTable).insert(payload).select('id').single();
+      if (!error && data) clean._sb_id = data.id;
+    }
+    this.data[tableName].unshift(clean);
+    await this.saveTable(tableName);
+  },
+
+  async updateRow(tableName, index, rowObj) {
+    if (this.data[tableName] && this.data[tableName][index]) {
+      const sbId = this.data[tableName][index]._sb_id || rowObj._sb_id;
+      const clean = { ...rowObj };
+      delete clean._sb_id;
+      if (this.cloudConnected && this.supabase && sbId) {
+        const sbTable = SB_TABLE_MAP[tableName];
+        await this.supabase.from(sbTable).update({ data: clean, updated_at: new Date().toISOString() }).eq('id', sbId);
+        clean._sb_id = sbId;
+      }
+      this.data[tableName][index] = clean;
+      await this.saveTable(tableName);
+    }
+  },
+
+  async deleteRow(tableName, index) {
+    if (this.data[tableName] && this.data[tableName][index]) {
+      const sbId = this.data[tableName][index]._sb_id;
+      if (this.cloudConnected && this.supabase && sbId) {
+        const sbTable = SB_TABLE_MAP[tableName];
+        await this.supabase.from(sbTable).delete().eq('id', sbId);
+      }
+      this.data[tableName].splice(index, 1);
+      await this.saveTable(tableName);
+    }
+  },
+
+  async resetToInitial() {
+    const raw = window.INITIAL_DB || {};
+    for (const t of TABLES) {
+      this.data[t] = (raw[t] && raw[t].rows) ? JSON.parse(JSON.stringify(raw[t].rows)) : [];
+      await this.saveTable(t);
+    }
+  },
+
+  authenticate(phone, password) {
+    const p = String(phone || '').trim();
+    const pw = String(password || '').trim();
+    return this.data.Account.find(
+      (u) => String(u.phone || '').trim() === p && String(u.password || '').trim() === pw && String(u.status || '').trim() !== 'Disabled'
+    ) || null;
+  },
+
+  getUniqueValues(tableName, field) {
+    const set = new Set();
+    for (const r of this.getRows(tableName)) {
+      const v = String(r[field] || '').trim();
+      if (v) set.add(v);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'th'));
+  },
+
+  nextId(tableName, idField = 'ID') {
+    let maxId = 0;
+    for (const r of this.getRows(tableName)) {
+      const n = parseInt(r[idField], 10);
+      if (!isNaN(n) && n > maxId) maxId = n;
+    }
+    return String(maxId + 1);
+  },
+
+  exportExcel() {
+    if (typeof XLSX === 'undefined') {
+      alert('ไม่สามารถโหลดไลบรารี SheetJS ได้ กรุณาเชื่อมต่ออินเทอร์เน็ต');
+      return;
+    }
+    const wb = XLSX.utils.book_new();
+    for (const t of TABLES) {
+      const rows = this.getRows(t);
+      const ws = XLSX.utils.json_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, t.substring(0, 31));
+    }
+    const dateStr = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `ทะเบียนร้านชำ_อ.เทพา_Export_${dateStr}.xlsx`);
+  }
+};
+
+// Utility helpers
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function nowThaiDateTime() {
+  const d = new Date();
+  const dd = d.getDate();
+  const mm = d.getMonth() + 1;
+  const yyyy = d.getFullYear() + 543;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss}`;
+}
+
+function currentFiscalYearBE() {
+  const d = new Date();
+  const m = d.getMonth() + 1;
+  const be = d.getFullYear() + 543;
+  return String(m >= 10 ? be + 1 : be);
+}
+
+function parseCoords(str) {
+  if (!str) return null;
+  const parts = String(str).split(',').map((s) => parseFloat(s.trim()));
+  if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+    if (parts[0] >= 5 && parts[0] <= 21 && parts[1] >= 97 && parts[1] <= 106) {
+      return parts;
+    }
+  }
+  return null;
+}
+
+function showToast(msg) {
+  const c = document.getElementById('toastContainer');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  c.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}

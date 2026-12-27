@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b6b3a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>คบส.เทพา Smart App — ระบบบันทึกข้อมูลตรวจร้านชำ อ.เทพา</title>
+  <link rel="icon" type="image/png" href="โลโก้ คบส.png" />
+  <link rel="stylesheet" href="styles/app.css" />
+  <!-- Leaflet Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- SheetJS for Excel Export/Import -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Supabase JS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+  <!-- LOGIN SCREEN -->
+  <section id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <img src="โลโก้ คบส.png" alt="โลโก้ คบส. อำเภอเทพา" class="login-logo" />
+      <h1 class="login-title">คบส.เทพา Smart App</h1>
+      <p class="login-subtitle">ระบบบันทึกข้อมูลตรวจร้านชำและเฝ้าระวังผลิตภัณฑ์สุขภาพ อ.เทพา จ.สงขลา</p>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label class="form-label" for="loginPhone">เบอร์โทรศัพท์ / รหัสผู้ใช้</label>
+          <input id="loginPhone" type="text" class="form-control" placeholder="เช่น 2585 หรือ 08xxxxxxxx" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="loginPass">รหัสผ่าน</label>
+          <input id="loginPass" type="password" class="form-control" placeholder="กรอกรหัสผ่าน" required />
+        </div>
+        <div id="loginError" class="badge badge-danger hidden" style="width:100%; justify-content:center; padding:8px; margin-bottom:12px;"></div>
+        <button type="submit" class="btn btn-primary btn-block">เข้าสู่ระบบ</button>
+      </form>
+
+      <div class="quick-login-box">
+        <div class="quick-login-label">เข้าใช้งานด่วน (Demo ตามสิทธิ์จริงในฐานข้อมูล)</div>
+        <div class="quick-login-btns">
+          <button type="button" class="btn btn-outline btn-sm" onclick="quickLogin('2585','1234')">👑 Admin</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="quickLogin('123456','112233')">🩺 จนท.</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="quickLogin('555','555')">🤝 อสม.</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- APP SHELL -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <img src="โลโก้ คบส.png" alt="โลโก้ คบส. อำเภอเทพา" />
+      </div>
+      <nav class="sidebar-nav" id="sidebarNav">
+        <button class="nav-item active" data-view="home">🏠 หน้าแรก</button>
+        <button class="nav-item" data-view="stores">🏪 ทะเบียนร้านชำ <span class="nav-badge" id="badgeStores">0</span></button>
+        <button class="nav-item" data-view="survey">📋 แบบสำรวจ (จนท.) <span class="nav-badge" id="badgeSurvey">0</span></button>
+        <button class="nav-item" data-view="surveyVhv">🤝 แบบสำรวจ อสม. <span class="nav-badge" id="badgeSurveyVhv">0</span></button>
+        <button class="nav-item" data-view="homeVisit">🏡 เยี่ยมบ้าน <span class="nav-badge" id="badgeHomeVisit">0</span></button>
+        <button class="nav-item" data-view="reports">📊 รายงานต่างๆ</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <div class="user-avatar" id="userAvatar">A</div>
+          <div class="user-meta">
+            <div class="user-name" id="userName">-</div>
+            <div class="user-role" id="userRole">-</div>
+          </div>
+        </div>
+        <button id="btnLogout" class="btn btn-outline btn-sm btn-block" style="background:rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.25);">ออกจากระบบ</button>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" class="mobile-menu-btn" aria-label="เมนู">☰</button>
+          <h2 class="page-title" id="pageTitle">หน้าแรก</h2>
+        </div>
+        <div class="topbar-actions">
+          <button id="btnExportXlsx" class="btn btn-outline btn-sm" title="ส่งออกข้อมูลเป็นไฟล์ Excel">📥 ส่งออก Excel</button>
+          <button id="btnQuickAdd" class="btn btn-accent btn-sm">➕ บันทึกตรวจใหม่</button>
+        </div>
+      </header>
+
+      <main id="mainContent" class="content"></main>
+    </div>
+
+    <!-- Mobile Bottom Nav -->
+    <nav class="bottom-nav" id="bottomNav">
+      <button class="bottom-nav-btn active" data-view="home"><span class="ico">🏠</span>หน้าแรก</button>
+      <button class="bottom-nav-btn" data-view="stores"><span class="ico">🏪</span>ร้านชำ</button>
+      <button class="bottom-nav-btn" data-view="survey"><span class="ico">📋</span>สำรวจ จนท.</button>
+      <button class="bottom-nav-btn" data-view="surveyVhv"><span class="ico">🤝</span>อสม.</button>
+      <button class="bottom-nav-btn" data-view="homeVisit"><span class="ico">🏡</span>เยี่ยมบ้าน</button>
+      <button class="bottom-nav-btn" data-view="reports"><span class="ico">📊</span>รายงาน</button>
+    </nav>
+  </div>
+
+  <!-- MODAL CONTAINER -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal" id="modalBox">
+      <div class="modal-header">
+        <div class="modal-title" id="modalTitle">-</div>
+        <button class="modal-close" id="modalCloseBtn">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Supabase Config & Initial Database -->
+  <script src="js/config.js"></script>
+  <script src="data/initial-db.js"></script>
+  <!-- App Logic -->
+  <script src="js/db.js"></script>
+  <script src="js/forms.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
