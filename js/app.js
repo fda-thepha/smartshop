@@ -862,8 +862,63 @@ async function testTelegramNotify() {
     alert('กรุณาใส่ TELEGRAM_BOT_TOKEN และ TELEGRAM_CHAT_ID ในไฟล์ js/config.js ก่อนครับ');
     return;
   }
-  await sendTelegramNotification('ทดสอบการแจ้งเตือนระบบ คบส.เทพา Smart App', {}, AppState.user);
-  showToast('ส่งข้อความทดสอบไปยังกลุ่ม Telegram แล้ว');
+  const body = `
+    <p style="margin-bottom:12px; color:var(--text-muted);">กดเลือกกิจกรรมที่ต้องการส่งข้อความทดสอบเข้ากลุ่ม Telegram (ระบบจะส่งเฉพาะข้อความทดสอบ โดยไม่บันทึกลงฐานข้อมูลจริง)</p>
+    <div class="grid-2">
+      <button type="button" class="btn btn-outline" onclick="sendDemoTelegram('เพิ่มร้านใหม่')">🏪 ทดสอบ: เพิ่มร้านใหม่</button>
+      <button type="button" class="btn btn-outline" onclick="sendDemoTelegram('จนท.ตรวจร้าน')">📋 ทดสอบ: จนท.ตรวจร้าน</button>
+      <button type="button" class="btn btn-outline" onclick="sendDemoTelegram('อสม.ตรวจร้าน')">🤝 ทดสอบ: อสม.ตรวจร้าน</button>
+      <button type="button" class="btn btn-outline" onclick="sendDemoTelegram('เยี่ยมบ้าน')">🏡 ทดสอบ: เยี่ยมบ้าน</button>
+    </div>
+    <div style="margin-top:12px;">
+      <button type="button" class="btn btn-primary btn-block" onclick="sendDemoTelegram('all')">🚀 ส่งทดสอบครบทั้ง 4 กิจกรรม</button>
+    </div>
+  `;
+  openModal('📲 ทดสอบแจ้งเตือน Telegram แยกตามกิจกรรม', body, `<button class="btn btn-outline" onclick="closeModal()">ปิด</button>`);
+}
+
+async function sendDemoTelegram(type) {
+  const sampleStore = {
+    'รพ.สต./PCU': AppState.user['หน่วยบริการ'] || 'รพ.สต.ทุ่งโดน',
+    'ชื่อร้าน': 'ร้านทดสอบ คบส.เทพา',
+    'เลขที่ตั้ง': '99/1',
+    'หมู่': '1',
+    'ตำบล': 'เทพา'
+  };
+  const sampleInsp = {
+    'รพ.สต./PCU': AppState.user['หน่วยบริการ'] || 'รพ.สต.ทุ่งโดน',
+    'ชื่อร้าน': 'ร้านทดสอบ คบส.เทพา',
+    'ปีงบประมาณ': currentFiscalYearBE(),
+    'ตรวจครั้งที่': '1',
+    'สรุปผลการตรวจ': 'ผ่าน'
+  };
+  const sampleVisit = {
+    'รพ.สต.': AppState.user['หน่วยบริการ'] || 'รพ.สต.ทุ่งโดน',
+    'ชื่อ-สกุล ผู้ป่วย': 'นายสมชาย ทดสอบ',
+    'ปีงบประมาณ': currentFiscalYearBE(),
+    'ครั้งที่': '1',
+    '2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน': 'ไม่พบปัญหา'
+  };
+
+  if (type === 'all') {
+    await sendTelegramNotification('เพิ่มร้านใหม่', sampleStore, AppState.user);
+    await sendTelegramNotification('จนท.ตรวจร้าน', sampleInsp, AppState.user);
+    await sendTelegramNotification('อสม.ตรวจร้าน', sampleInsp, AppState.user);
+    await sendTelegramNotification('เยี่ยมบ้าน', sampleVisit, AppState.user);
+    showToast('ส่งข้อความทดสอบครบทั้ง 4 กิจกรรมแล้ว');
+  } else if (type === 'เพิ่มร้านใหม่') {
+    await sendTelegramNotification('เพิ่มร้านใหม่', sampleStore, AppState.user);
+    showToast('ส่งทดสอบ "เพิ่มร้านใหม่" แล้ว');
+  } else if (type === 'จนท.ตรวจร้าน') {
+    await sendTelegramNotification('จนท.ตรวจร้าน', sampleInsp, AppState.user);
+    showToast('ส่งทดสอบ "จนท.ตรวจร้าน" แล้ว');
+  } else if (type === 'อสม.ตรวจร้าน') {
+    await sendTelegramNotification('อสม.ตรวจร้าน', sampleInsp, AppState.user);
+    showToast('ส่งทดสอบ "อสม.ตรวจร้าน" แล้ว');
+  } else if (type === 'เยี่ยมบ้าน') {
+    await sendTelegramNotification('เยี่ยมบ้าน', sampleVisit, AppState.user);
+    showToast('ส่งทดสอบ "เยี่ยมบ้าน" แล้ว');
+  }
 }
 
 async function runSeedSupabase() {
