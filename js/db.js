@@ -180,6 +180,83 @@ const AppDB = {
     return this.data[tableName] || [];
   },
 
+  getUserAllowedMoos(user) {
+    if (!user || user.level !== 'อสม.') return null;
+    if (user._selectedMoo) return [String(user._selectedMoo).trim()];
+
+    const unit = String(user['หน่วยบริการ'] || '').trim();
+    const phone = String(user.phone || '').trim().replace(/-/g, '');
+    const name = String(user['ชื่อ-สกุล'] || '').trim();
+    const moos = new Set();
+
+    // Check ทะเบียนร้านชำ
+    for (const r of this.getRows('ทะเบียนร้านชำ')) {
+      if (unit && String(r['รพ.สต./PCU'] || '').trim() !== unit) continue;
+      const rPhone = String(r['เบอร์โทร อสม.'] || '').trim().replace(/-/g, '');
+      const recPhone = String(r['ผู้บันทึก'] || '').trim().replace(/-/g, '');
+      const rName = String(r['อสม.รับผิดชอบ'] || '').trim();
+      if ((phone && (rPhone === phone || recPhone === phone)) || (name && rName && (rName.includes(name) || name.includes(rName)))) {
+        const m = String(r['หมู่'] || '').trim();
+        if (m) moos.add(m);
+      }
+    }
+
+    // Check แบบสำรวจ อสม.
+    for (const r of this.getRows('แบบสำรวจ อสม.')) {
+      if (unit && String(r['รพ.สต./PCU'] || '').trim() !== unit) continue;
+      const recPhone = String(r['ผู้บันทึก'] || '').trim().replace(/-/g, '');
+      const n1 = String(r['ชื่อ-สกุล อสม.(1)'] || '').trim();
+      const n2 = String(r['ชื่อ-สกุล อสม.(2)'] || '').trim();
+      if ((phone && recPhone === phone) || (name && (n1.includes(name) || n2.includes(name)))) {
+        const m = String(r['หมู่'] || '').trim();
+        if (m) moos.add(m);
+      }
+    }
+
+    return Array.from(moos);
+  },
+
+  canAccessRow(tableName, row, user) {
+    if (!user) return false;
+    if (user.level === 'Admin') return true;
+
+    const unit = String(user['หน่วยบริการ'] || '').trim();
+    const rowUnit = String(row['รพ.สต./PCU'] || row['รพ.สต.'] || '').trim();
+
+    if (user.level === 'เจ้าหน้าที่') {
+      if (!unit) return true;
+      return rowUnit === unit;
+    }
+
+    if (user.level === 'อสม.') {
+      if (unit && rowUnit !== unit) return false;
+      const allowedMoos = this.getUserAllowedMoos(user);
+      if (allowedMoos && allowedMoos.length > 0) {
+        const rowMoo = String(row['หมู่'] || row['หมู่ที่'] || '').trim();
+        return allowedMoos.includes(rowMoo);
+      }
+      // If อสม. has no village assigned yet in DB, restrict to their own unit
+      return true;
+    }
+
+    return true;
+  },
+
+  getScopedRowsWithIndex(tableName, user) {
+    const rows = this.getRows(tableName);
+    const result = [];
+    for (let i = 0; i < rows.length; i++) {
+      if (this.canAccessRow(tableName, rows[i], user)) {
+        result.push({ r: rows[i], idx: i });
+      }
+    }
+    return result;
+  },
+
+  getScopedRows(tableName, user) {
+    return this.getScopedRowsWithIndex(tableName, user).map(item => item.r);
+  },
+
   async addRow(tableName, rowObj) {
     if (!this.data[tableName]) this.data[tableName] = [];
     const clean = { ...rowObj };
