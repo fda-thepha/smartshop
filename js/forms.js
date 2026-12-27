@@ -1000,103 +1000,228 @@ function openHomeVisitForm(editIndex = null) {
     'ตำบล': '',
     'พิกัด': '',
     '2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน': 'ไม่พบปัญหา',
-    'ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น': 'ไม่มี',
-    '6.รายงานผลการตรวจผลิตภัณฑ์สุขภาพที่ไม่ปลอดภัยผ่านช่องทางต่างๆ': 'ปลอดภัย',
+    'ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น': 'ไม่พบ',
+    '6.รายงานผลการตรวจผลิตภัณฑ์สุขภาพที่ไม่ปลอดภัยผ่านช่องทางต่างๆ': '',
     'ชือ-สกุล ผู้ตรวจเยี่ยม': AppState.user['ชื่อ-สกุล'] || '',
     'ตำแหน่ง': AppState.user.level || ''
   };
 
+  const foundOpts = [
+    { value: 'ไม่พบ', label: 'ไม่พบ', cls: 'opt-good' },
+    { value: 'พบ', label: 'พบ', cls: 'opt-poor' }
+  ];
+
+  const hvPassOpts = [
+    { value: 'ผ่าน', label: 'ผ่าน', cls: 'opt-good' },
+    { value: 'ไม่ผ่าน', label: 'ไม่ผ่าน', cls: 'opt-poor' }
+  ];
+
+  const hvIssues = [
+    'ไม่ได้ขออนุญาต (ไม่มีเลขที่อนุญาต : เลข อย. เลขทะเบียนยา เลขที่จดแจ้ง)',
+    'โฆษณาอวดอ้างสรรพคุณเกินจริง',
+    'สงสัยมีสารปนเปื้อน',
+    'เกิดอาการข้างเคียงจากการใช้ผลิตภัณฑ์สุขภาพ'
+  ];
+
+  const hvKnows = [
+    '4.1 การดูเครื่องหมาย อย.บนฉลากอาหาร',
+    '4.2 ผลิตภัณฑ์เสริมอาหารต้องมีเลข อย.',
+    '4.3 การดูวันผลิตและวันหมดอายุ',
+    '4.4 ผลิตภัณฑ์เสริมอาหารไม่สามารถป้องกันและรักษาโรคได้',
+    '4.5 การดูเลขทะเบียนยาบนฉลากยา',
+    '4.6 อันตรายรายของยาชุด ยาลูกกลอน ที่มีสเตียรอยด์ ทำให้เกิดกระเพาะอาหารทะลุ กระดูกพรุน และตัวบวมได้',
+    '4.7 ยาปฏิชีวนะกับยาแก้อักเสบไม่ใช่ยาตัวเดียวกัน',
+    '4.8 หากรับประทานยาปฏิชีวนะไม่ครบตามกำหนดทำให้เกิดเชื้อดื้อยาได้'
+  ];
+
+  const productBlockHtml = (idxNum, collapsed = false) => `
+    <div class="form-section" style="margin-top:10px;">
+      <div class="form-section-head" onclick="this.nextElementSibling.classList.toggle('hidden')" style="background:#f3f7f4;">
+        <span>📦 รายละเอียดผลิตภัณฑ์ ${idxNum}</span><span>▾</span>
+      </div>
+      <div class="form-section-body ${collapsed ? 'hidden' : ''}">
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="form-label">ชื่อผลิตภัณฑ์${idxNum}</label>
+            <input type="text" class="form-control" name="ชื่อผลิตภัณฑ์${idxNum}" value="${escapeHtml(row[`ชื่อผลิตภัณฑ์${idxNum}`] || '')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">สถานที่ผลิต${idxNum}</label>
+            <input type="text" class="form-control" name="สถานที่ผลิต${idxNum}" value="${escapeHtml(row[`สถานที่ผลิต${idxNum}`] || '')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">เลขที่อนุญาต${idxNum}</label>
+            <input type="text" class="form-control" name="เลขที่อนุญาต${idxNum}" value="${escapeHtml(row[`เลขที่อนุญาต${idxNum}`] || '')}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">แหล่งที่ซื้อ${idxNum}</label>
+            <input type="text" class="form-control" name="แหล่งที่ซื้อ${idxNum}" value="${escapeHtml(row[`แหล่งที่ซื้อ${idxNum}`] || '')}" />
+          </div>
+        </div>
+        ${photoUploadGroupHtml(`ภาพผลิตภัณฑ์ (${idxNum}) สูงสุด 3 รูป`, [`ภาพผลิตภัณฑ์(${idxNum})1`, `ภาพผลิตภัณฑ์(${idxNum})2`, `ภาพผลิตภัณฑ์(${idxNum})3`], row)}
+      </div>
+    </div>
+  `;
+
   const body = `
+    <div class="form-jump-bar">
+      <button type="button" class="form-jump-chip" onclick="jumpToSec('hvSec1')">🧑 1. ผู้ป่วย</button>
+      <button type="button" class="form-jump-chip" onclick="jumpToSec('hvSec2')">📦 2. ผลตรวจ</button>
+      <button type="button" class="form-jump-chip" onclick="jumpToSec('hvSec3')">⚠️ 3. ปัญหา/ผลิตภัณฑ์</button>
+      <button type="button" class="form-jump-chip" onclick="jumpToSec('hvSec4')">📚 4. ความรอบรู้</button>
+      <button type="button" class="form-jump-chip" onclick="jumpToSec('hvSec5')">🧪 5-6. สเตียรอยด์/รายงาน</button>
+    </div>
     <form id="homeVisitForm">
-      <div class="grid-3">
-        <div class="form-group">
-          <label class="form-label">ID</label>
-          <input type="text" class="form-control" name="ID" value="${escapeHtml(row.ID)}" readonly style="background:#f3f7f4;" />
+      <!-- 1. รายละเอียดผู้ป่วย -->
+      <div class="form-section" id="hvSec1">
+        <div class="form-section-head" onclick="this.nextElementSibling.classList.toggle('hidden')">
+          <span>🧑 1. รายละเอียดผู้ป่วย</span><span>▾</span>
         </div>
-        <div class="form-group">
-          <label class="form-label">วันที่เยี่ยมบ้าน</label>
-          <input type="text" class="form-control" name="วันที่เยี่ยมบ้าน" value="${escapeHtml(row['วันที่เยี่ยมบ้าน'])}" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">ครั้งที่</label>
-          <input type="number" class="form-control" name="ครั้งที่" value="${escapeHtml(row['ครั้งที่'])}" min="1" />
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="form-group">
-          <label class="form-label">ชื่อ-สกุล ผู้ป่วย <span class="req">*</span></label>
-          <input type="text" class="form-control" name="ชื่อ-สกุล ผู้ป่วย" value="${escapeHtml(row['ชื่อ-สกุล ผู้ป่วย'])}" required />
-        </div>
-        <div class="form-group">
-          <label class="form-label">อายุ (ปี)</label>
-          <input type="number" class="form-control" name="อายุ(ปี)" value="${escapeHtml(row['อายุ(ปี)'])}" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">โรคประจำตัว</label>
-          <input type="text" class="form-control" name="โรคประจำตัว" value="${escapeHtml(row['โรคประจำตัว'])}" placeholder="เช่น เบาหวาน ความดัน DLP" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">รพ.สต.</label>
-          <input type="text" class="form-control" name="รพ.สต." value="${escapeHtml(row['รพ.สต.'])}" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">บ้านเลขที่ / หมู่ที่ / ตำบล</label>
-          <div style="display:grid; grid-template-columns:1fr 70px 1fr; gap:6px;">
-            <input type="text" class="form-control" name="บ้านเลขที่" placeholder="บ้านเลขที่" value="${escapeHtml(row['บ้านเลขที่'])}" />
-            <input type="text" class="form-control" name="หมู่ที่" placeholder="หมู่" value="${escapeHtml(row['หมู่ที่'])}" />
-            <input type="text" class="form-control" name="ตำบล" placeholder="ตำบล" value="${escapeHtml(row['ตำบล'])}" />
+        <div class="form-section-body">
+          <div class="grid-3">
+            <div class="form-group">
+              <label class="form-label">ID</label>
+              <input type="text" class="form-control" name="ID" value="${escapeHtml(row.ID)}" readonly style="background:#f3f7f4;" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">วันที่เยี่ยมบ้าน</label>
+              <input type="text" class="form-control" name="วันที่เยี่ยมบ้าน" value="${escapeHtml(row['วันที่เยี่ยมบ้าน'])}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">ครั้งที่</label>
+              <input type="number" class="form-control" name="ครั้งที่" value="${escapeHtml(row['ครั้งที่'])}" min="1" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label">ชื่อ-สกุล ผู้ป่วย <span class="req">*</span></label>
+              <input type="text" class="form-control" name="ชื่อ-สกุล ผู้ป่วย" value="${escapeHtml(row['ชื่อ-สกุล ผู้ป่วย'])}" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label">อายุ (ปี)</label>
+              <input type="number" class="form-control" name="อายุ(ปี)" value="${escapeHtml(row['อายุ(ปี)'])}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">โรคประจำตัว</label>
+              <input type="text" class="form-control" name="โรคประจำตัว" value="${escapeHtml(row['โรคประจำตัว'])}" placeholder="เช่น เบาหวาน ความดัน DLP" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">รพ.สต.</label>
+              <input type="text" class="form-control" name="รพ.สต." value="${escapeHtml(row['รพ.สต.'])}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">บ้านเลขที่ / หมู่ที่ / ตำบล</label>
+              <div style="display:grid; grid-template-columns:1fr 70px 1fr; gap:6px;">
+                <input type="text" class="form-control" name="บ้านเลขที่" placeholder="บ้านเลขที่" value="${escapeHtml(row['บ้านเลขที่'])}" />
+                <input type="text" class="form-control" name="หมู่ที่" placeholder="หมู่" value="${escapeHtml(row['หมู่ที่'])}" />
+                <input type="text" class="form-control" name="ตำบล" placeholder="ตำบล" value="${escapeHtml(row['ตำบล'])}" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">พิกัด GPS</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="hvCoords" class="form-control" name="พิกัด" value="${escapeHtml(row['พิกัด'])}" />
+                <button type="button" class="btn btn-outline btn-sm" onclick="captureGPS('hvCoords')">📍</button>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="form-group">
-          <label class="form-label">พิกัด GPS</label>
-          <div style="display:flex; gap:6px;">
-            <input type="text" id="hvCoords" class="form-control" name="พิกัด" value="${escapeHtml(row['พิกัด'])}" />
-            <button type="button" class="btn btn-outline btn-sm" onclick="captureGPS('hvCoords')">📍</button>
+      </div>
+
+      <!-- 2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน -->
+      <div class="form-section" id="hvSec2">
+        <div class="form-section-head" onclick="this.nextElementSibling.classList.toggle('hidden')">
+          <span>📦 2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน</span><span>▾</span>
+        </div>
+        <div class="form-section-body">
+          <div class="form-group">
+            <label class="form-label">2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน</label>
+            ${pillRadioHtml('2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน', [
+              { value: 'ไม่พบปัญหา', label: 'ไม่พบปัญหา', cls: 'opt-good' },
+              { value: 'พบปัญหา', label: 'พบปัญหา', cls: 'opt-poor' }
+            ], row['2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน'])}
+          </div>
+          <div class="form-group">
+            <label class="form-label">อื่นๆ</label>
+            <input type="text" class="form-control" name="อื่นๆ" value="${escapeHtml(row['อื่นๆ'] || '')}" />
           </div>
         </div>
       </div>
 
-      <div class="grid-2">
-        <div class="form-group">
-          <label class="form-label">ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน</label>
-          ${pillRadioHtml('2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน', [
-            { value: 'ไม่พบปัญหา', label: 'ไม่พบปัญหา', cls: 'opt-good' },
-            { value: 'พบปัญหา', label: 'พบปัญหา', cls: 'opt-poor' }
-          ], row['2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน'])}
+      <!-- 3. สภาพปัญหาผลิตภัณฑ์ที่พบ -->
+      <div class="form-section" id="hvSec3">
+        <div class="form-section-head" onclick="this.nextElementSibling.classList.toggle('hidden')">
+          <span>⚠️ 3. สภาพปัญหาผลิตภัณฑ์ที่พบ และรายละเอียดผลิตภัณฑ์</span><span>▾</span>
         </div>
-        <div class="form-group">
-          <label class="form-label">ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น</label>
-          ${pillRadioHtml('ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น', [
-            { value: 'ไม่มี', label: 'ไม่มี / ไม่พบ', cls: 'opt-good' },
-            { value: 'พบสเตียรอยด์', label: 'พบสเตียรอยด์', cls: 'opt-poor' }
-          ], row['ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น'])}
-        </div>
-      </div>
-
-      <div class="grid-3">
-        <div class="form-group">
-          <label class="form-label">ชื่อผลิตภัณฑ์ 1 (ที่พบ/ใช้)</label>
-          <input type="text" class="form-control" name="ชื่อผลิตภัณฑ์1" value="${escapeHtml(row['ชื่อผลิตภัณฑ์1'] || '')}" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">เลขที่อนุญาต 1</label>
-          <input type="text" class="form-control" name="เลขที่อนุญาต1" value="${escapeHtml(row['เลขที่อนุญาต1'] || '')}" />
-        </div>
-        <div class="form-group">
-          <label class="form-label">แหล่งที่ซื้อ 1</label>
-          <input type="text" class="form-control" name="แหล่งที่ซื้อ1" value="${escapeHtml(row['แหล่งที่ซื้อ1'] || '')}" />
+        <div class="form-section-body">
+          ${hvIssues.map(q => `
+            <div class="form-group">
+              <label class="form-label">${escapeHtml(q)}</label>
+              ${pillRadioHtml(q, foundOpts, row[q])}
+            </div>
+          `).join('')}
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label">ระบุอาการ (กรณีเกิดอาการข้างเคียง)</label>
+              <input type="text" class="form-control" name="ระบุอาการ" value="${escapeHtml(row['ระบุอาการ'] || '')}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">สภาพปัญหาอื่นๆที่พบ</label>
+              <input type="text" class="form-control" name="สภาพปัญหาอื่นๆที่พบ" value="${escapeHtml(row['สภาพปัญหาอื่นๆที่พบ'] || '')}" />
+            </div>
+          </div>
+          ${productBlockHtml(1, false)}
+          ${productBlockHtml(2, !row['ชื่อผลิตภัณฑ์2'])}
+          ${productBlockHtml(3, !row['ชื่อผลิตภัณฑ์3'])}
+          ${productBlockHtml(4, !row['ชื่อผลิตภัณฑ์4'])}
         </div>
       </div>
 
-      <div class="grid-2">
-        <div class="form-group">
-          <label class="form-label">ชื่อ-สกุล ผู้ตรวจเยี่ยม</label>
-          <input type="text" class="form-control" name="ชือ-สกุล ผู้ตรวจเยี่ยม" value="${escapeHtml(row['ชือ-สกุล ผู้ตรวจเยี่ยม'] || '')}" />
+      <!-- 4. ผู้ป่วยมีความรอบรู้เกี่ยวกับผลิตภัณฑ์สุขภาพ -->
+      <div class="form-section" id="hvSec4">
+        <div class="form-section-head" onclick="this.nextElementSibling.classList.toggle('hidden')">
+          <span>📚 4. ผู้ป่วยมีความรอบรู้เกี่ยวกับผลิตภัณฑ์สุขภาพ</span><span>▾</span>
         </div>
-        <div class="form-group">
-          <label class="form-label">ตำแหน่ง</label>
-          <input type="text" class="form-control" name="ตำแหน่ง" value="${escapeHtml(row['ตำแหน่ง'] || '')}" />
+        <div class="form-section-body">
+          ${hvKnows.map(q => `
+            <div class="form-group">
+              <label class="form-label">${escapeHtml(q)}</label>
+              ${pillRadioHtml(q, hvPassOpts, row[q] === 'มีความรู้' ? 'ผ่าน' : row[q])}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- 5-6. สเตียรอยด์ & รายงานผล -->
+      <div class="form-section" id="hvSec5">
+        <div class="form-section-head" onclick="this.nextElementSibling.classList.toggle('hidden')">
+          <span>🧪 5-6. ชุดทดสอบสเตียรอยด์ และผู้ตรวจเยี่ยม</span><span>▾</span>
+        </div>
+        <div class="form-section-body">
+          <div class="form-group">
+            <label class="form-label">5. ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น</label>
+            ${pillRadioHtml('ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น', foundOpts, row['ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น'])}
+          </div>
+          <div class="form-group">
+            <label class="form-label">6. รายงานผลการตรวจผลิตภัณฑ์สุขภาพที่ไม่ปลอดภัยผ่านช่องทางต่างๆ</label>
+            <input type="text" list="hvReportChannels" class="form-control" name="6.รายงานผลการตรวจผลิตภัณฑ์สุขภาพที่ไม่ปลอดภัยผ่านช่องทางต่างๆ" value="${escapeHtml(row['6.รายงานผลการตรวจผลิตภัณฑ์สุขภาพที่ไม่ปลอดภัยผ่านช่องทางต่างๆ'] || '')}" placeholder="เช่น ปลอดภัย / แจ้ง รพ.สต. / Line กลุ่ม คบส. / อย.สายด่วน 1556" />
+            <datalist id="hvReportChannels">
+              <option value="ปลอดภัย">
+              <option value="แจ้ง รพ.สต./สสอ.เทพา">
+              <option value="แจ้งกลุ่ม คบส.เทพา">
+              <option value="สายด่วน อย. 1556">
+            </datalist>
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label class="form-label">ชื่อ-สกุล ผู้ตรวจเยี่ยม</label>
+              <input type="text" class="form-control" name="ชือ-สกุล ผู้ตรวจเยี่ยม" value="${escapeHtml(row['ชือ-สกุล ผู้ตรวจเยี่ยม'] || '')}" />
+            </div>
+            <div class="form-group">
+              <label class="form-label">ตำแหน่ง</label>
+              <input type="text" class="form-control" name="ตำแหน่ง" value="${escapeHtml(row['ตำแหน่ง'] || '')}" />
+            </div>
+          </div>
         </div>
       </div>
     </form>
@@ -1108,6 +1233,7 @@ function openHomeVisitForm(editIndex = null) {
   `;
 
   openModal(isEdit ? `แก้ไขข้อมูลเยี่ยมบ้าน: ${row['ชื่อ-สกุล ผู้ป่วย']}` : '➕ บันทึกเยี่ยมบ้านใหม่', body, footer);
+  bindPhotoSlots(document.getElementById('homeVisitForm'));
 
   document.getElementById('btnSaveHV').onclick = async () => {
     const form = document.getElementById('homeVisitForm');
