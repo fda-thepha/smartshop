@@ -8,7 +8,9 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <title>คบส.เทพา Smart App — ระบบบันทึกข้อมูลตรวจร้านชำ อ.เทพา</title>
   <link rel="icon" type="image/png" href="โลโก้ คบส.png" />
-  <link rel="stylesheet" href="styles/app.css?v=14" />
+  <link rel="apple-touch-icon" href="โลโก้ คบส.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles/app.css?v=17" />
   <!-- Leaflet Map -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -31,7 +33,7 @@
       <form id="loginForm">
         <div class="form-group">
           <label class="form-label" for="loginPhone">เบอร์โทรศัพท์ / รหัสผู้ใช้</label>
-          <input id="loginPhone" type="text" class="form-control" placeholder="เช่น 2585 หรือ 08xxxxxxxx" required />
+          <input id="loginPhone" type="text" class="form-control" placeholder="กรอกเบอร์โทรศัพท์" required />
         </div>
         <div class="form-group">
           <label class="form-label" for="loginPass">รหัสผ่าน</label>
@@ -40,15 +42,6 @@
         <div id="loginError" class="badge badge-danger hidden" style="width:100%; justify-content:center; padding:8px; margin-bottom:12px;"></div>
         <button type="submit" class="btn btn-primary btn-block">เข้าสู่ระบบ</button>
       </form>
-
-      <div class="quick-login-box">
-        <div class="quick-login-label">เข้าใช้งานด่วน (Demo ตามสิทธิ์จริงในฐานข้อมูล)</div>
-        <div class="quick-login-btns">
-          <button type="button" class="btn btn-outline btn-sm" onclick="quickLogin('2585','1234')">👑 Admin</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="quickLogin('123456','112233')">🩺 จนท.</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="quickLogin('555','555')">🤝 อสม.</button>
-        </div>
-      </div>
     </div>
   </section>
 
@@ -87,6 +80,7 @@
           <h2 class="page-title" id="pageTitle">หน้าแรก</h2>
         </div>
         <div class="topbar-actions">
+          <span id="netStatusBadge" class="badge badge-success" style="cursor:pointer;" title="สถานะการเชื่อมต่อ">🟢 ออนไลน์</span>
           <button id="btnExportXlsx" class="btn btn-outline btn-sm" title="ส่งออกข้อมูลเป็นไฟล์ Excel">📥 ส่งออก Excel</button>
           <button id="btnQuickAdd" class="btn btn-accent btn-sm">➕ บันทึกตรวจใหม่</button>
         </div>
@@ -121,11 +115,18 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <!-- Supabase Config & Initial Database -->
-  <script src="js/config.js?v=15"></script>
+  <script src="js/config.js?v=17"></script>
   <script src="data/initial-db.js"></script>
   <!-- App Logic -->
-  <script src="js/db.js?v=15"></script>
-  <script src="js/forms.js?v=15"></script>
-  <script src="js/app.js?v=15"></script>
+  <script src="js/db.js?v=17"></script>
+  <script src="js/forms.js?v=17"></script>
+  <script src="js/app.js?v=17"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
 </body>
 </html>
