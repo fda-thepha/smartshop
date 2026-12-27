@@ -686,7 +686,7 @@ function renderReports(container) {
         <div class="card-title">📊 สรุปผลการดำเนินงานและส่งออกข้อมูล</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <span class="badge ${AppDB.cloudConnected ? 'badge-success' : 'badge-warning'}">
-            ${AppDB.cloudConnected ? '☁️ เชื่อมต่อ Supabase แล้ว' : '💾 โหมดออฟไลน์ (ยังไม่ตั้งค่า Supabase)'}
+            ${AppDB.cloudConnected ? '☁️ เชื่อมต่อ Supabase แล้ว' : (AppDB.cloudError ? '⚠️ Supabase: ' + escapeHtml(AppDB.cloudError) : '💾 โหมดออฟไลน์ (ยังไม่ตั้งค่า Supabase)')}
           </span>
           ${AppDB.cloudConnected ? `<button class="btn btn-accent btn-sm" id="btnSeedSupabase" onclick="runSeedSupabase()">☁️ ซิงค์ข้อมูลตั้งต้นขึ้น Supabase</button>` : ''}
           <button class="btn btn-primary btn-sm" onclick="AppDB.exportExcel()">📥 ส่งออก Excel (.xlsx)</button>
