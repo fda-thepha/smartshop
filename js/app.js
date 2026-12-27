@@ -80,7 +80,41 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('modalBackdrop').addEventListener('click', (e) => {
     if (e.target.id === 'modalBackdrop') closeModal();
   });
+
+  // Online / Offline & Auto Sync Queue
+  window.addEventListener('online', async () => {
+    await updateNetworkStatus();
+    const synced = await AppDB.processSyncQueue();
+    if (synced > 0) showToast(`กลับมาออนไลน์แล้ว: ซิงค์ข้อมูลค้างส่ง ${synced} รายการสำเร็จ!`);
+    await updateNetworkStatus();
+  });
+  window.addEventListener('offline', () => {
+    updateNetworkStatus();
+    showToast('ไม่มีสัญญาณอินเทอร์เน็ต — ระบบเข้าสู่โหมดออฟไลน์ ข้อมูลที่บันทึกจะถูกเก็บในเครื่องและซิงค์อัตโนมัติเมื่อมีสัญญาณ');
+  });
+  updateNetworkStatus();
+  if (navigator.onLine) {
+    AppDB.processSyncQueue().then((n) => {
+      if (n > 0) {
+        showToast(`ซิงค์ข้อมูลค้างส่ง ${n} รายการเรียบร้อย`);
+        updateNetworkStatus();
+      }
+    });
+  }
 });
+
+async function updateNetworkStatus() {
+  const el = document.getElementById('netStatusBadge');
+  if (!el) return;
+  const pending = await AppDB.getPendingSyncCount();
+  if (navigator.onLine) {
+    el.className = 'badge badge-success';
+    el.textContent = pending > 0 ? `🟢 ออนไลน์ (กำลังซิงค์ ${pending})` : '🟢 ออนไลน์';
+  } else {
+    el.className = 'badge badge-warning';
+    el.textContent = pending > 0 ? `🟠 ออฟไลน์ (รอซิงค์ ${pending})` : '🟠 ออฟไลน์';
+  }
+}
 
 function quickLogin(phone, pass) {
   document.getElementById('loginPhone').value = phone;
@@ -153,6 +187,7 @@ function switchView(viewName) {
 
 function renderCurrentView() {
   updateNavBadges();
+  updateNetworkStatus();
   // Destroy old charts
   AppState.charts.forEach((c) => c.destroy());
   AppState.charts = [];
