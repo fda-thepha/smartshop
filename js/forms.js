@@ -329,7 +329,7 @@ function openInspectionForm(tableName = 'แบบสำรวจ', editIndex = 
     { value: 'ไม่ผ่าน', label: 'ไม่ผ่าน', cls: 'opt-poor' }
   ];
 
-  const stores = AppDB.getRows('ทะเบียนร้านชำ');
+  const stores = AppDB.getScopedRows('ทะเบียนร้านชำ', AppState.user);
 
   const qPlace = [
     '1.พื้นร้าน/ชั้นวางของ สะอาด เรียบร้อย ร้านมีแสงสว่างเพียงพอ',
