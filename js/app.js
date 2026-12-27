@@ -181,6 +181,11 @@ function renderHome(container) {
     r => String(r['เห็นควรให้เจ้าหน้าที่ รพ.สต./อำเภอตรวจร้านชำเพิ่มเติม'] || '').includes('เห็นสมควร')
   ).length;
 
+  const mapPcus = Array.from(new Set(stores.map(s => String(s['รพ.สต./PCU'] || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'th'));
+  const mapTambons = Array.from(new Set(stores.map(s => String(s['ตำบล'] || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'th'));
+  const mapMoos = Array.from(new Set(stores.map(s => String(s['หมู่'] || '').trim()).filter(Boolean))).sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0));
+  const mapYears = Array.from(new Set([...surveys, ...vhvSurveys].map(r => String(r['ปีงบประมาณ'] || '').trim()).filter(Boolean))).sort((a, b) => b.localeCompare(a, 'th'));
+
   container.innerHTML = `
     <div class="kpi-grid">
       <div class="kpi-card" onclick="switchView('stores')">
@@ -267,6 +272,24 @@ function renderHome(container) {
           <span class="badge badge-info" id="mapCountBadge">กำลังโหลดแผนที่...</span>
         </div>
       </div>
+      <div class="toolbar" style="margin-bottom:12px;">
+        <select id="mapFilterPcu" class="form-control filter-select">
+          <option value="">ทุกสถานพยาบาล (รพ.สต./PCU)</option>
+          ${mapPcus.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('')}
+        </select>
+        <select id="mapFilterTambon" class="form-control filter-select">
+          <option value="">ทุกตำบล</option>
+          ${mapTambons.map(t => `<option value="${escapeHtml(t)}">ต.${escapeHtml(t)}</option>`).join('')}
+        </select>
+        <select id="mapFilterMoo" class="form-control filter-select">
+          <option value="">ทุกหมู่บ้าน</option>
+          ${mapMoos.map(m => `<option value="${escapeHtml(m)}">หมู่ ${escapeHtml(m)}</option>`).join('')}
+        </select>
+        <select id="mapFilterYear" class="form-control filter-select">
+          <option value="">ทุกปีงบประมาณ</option>
+          ${mapYears.map(y => `<option value="${escapeHtml(y)}">ปีงบฯ ${escapeHtml(y)}</option>`).join('')}
+        </select>
+      </div>
       <div id="homeMap" class="map-box"></div>
     </div>
   `;
@@ -307,18 +330,11 @@ function initHomeMap(stores) {
     return;
   }
 
-  // Group inspections by store name to check dangerous drugs
-  const inspByStore = {};
+  const isVhvUser = AppState.user && AppState.user.level === 'อสม.';
   const allInsp = [
-    ...AppDB.getScopedRows('แบบสำรวจ', AppState.user),
+    ...(isVhvUser ? [] : AppDB.getScopedRows('แบบสำรวจ', AppState.user)),
     ...AppDB.getScopedRows('แบบสำรวจ อสม.', AppState.user)
   ];
-  allInsp.forEach((r) => {
-    const name = String(r['ชื่อร้าน'] || '').trim().toLowerCase();
-    if (!name) return;
-    if (!inspByStore[name]) inspByStore[name] = [];
-    inspByStore[name].push(r);
-  });
 
   const satelliteLayer = L.tileLayer(
     'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -344,46 +360,85 @@ function initHomeMap(stores) {
     { '🏷️ ชื่อสถานที่': labelsLayer }
   ).addTo(map);
 
-  let plotted = 0;
-  let redCount = 0;
-  let greenCount = 0;
-
+  const markerLayer = L.layerGroup().addTo(map);
   const scopedStoresWithIdx = AppDB.getScopedRowsWithIndex('ทะเบียนร้านชำ', AppState.user);
-  scopedStoresWithIdx.forEach(({ r: s, idx }) => {
-    const coords = parseCoords(s['พิกัด']);
-    if (!coords) return;
-    plotted++;
 
-    const key = String(s['ชื่อร้าน'] || '').trim().toLowerCase();
-    const hasDanger = storeHasDangerousDrugs(inspByStore[key] || []);
-    if (hasDanger) redCount++;
-    else greenCount++;
+  const renderMapMarkers = () => {
+    markerLayer.clearLayers();
+    const fPcu = (document.getElementById('mapFilterPcu') || {}).value || '';
+    const fTambon = (document.getElementById('mapFilterTambon') || {}).value || '';
+    const fMoo = (document.getElementById('mapFilterMoo') || {}).value || '';
+    const fYear = (document.getElementById('mapFilterYear') || {}).value || '';
 
-    const marker = L.circleMarker(coords, {
-      radius: 7,
-      color: hasDanger ? '#991b1b' : '#14532d',
-      fillColor: hasDanger ? '#ef4444' : '#22c55e',
-      fillOpacity: 0.9,
-      weight: 2
-    }).addTo(map);
+    const inspByStore = {};
+    allInsp.forEach((r) => {
+      if (fYear && String(r['ปีงบประมาณ'] || '').trim() !== fYear) return;
+      const name = String(r['ชื่อร้าน'] || '').trim().toLowerCase();
+      if (!name) return;
+      if (!inspByStore[name]) inspByStore[name] = [];
+      inspByStore[name].push(r);
+    });
 
-    marker.bindPopup(`
-      <div style="font-family:Sarabun,sans-serif; min-width:200px;">
-        <strong>${escapeHtml(s['ชื่อร้าน'])}</strong><br/>
-        <small>${escapeHtml(s['รพ.สต./PCU'])} • ม.${escapeHtml(s['หมู่'])} ต.${escapeHtml(s['ตำบล'])}</small><br/>
-        <div style="margin:4px 0;">
-          <span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; background:${hasDanger ? '#fdecea' : '#dcfce7'}; color:${hasDanger ? '#d93025' : '#15803d'};">
-            ${hasDanger ? '🔴 พบยาอันตราย' : '🟢 ไม่พบยาอันตราย'}
-          </span>
+    let plotted = 0;
+    let redCount = 0;
+    let greenCount = 0;
+    const bounds = [];
+
+    scopedStoresWithIdx.forEach(({ r: s, idx }) => {
+      if (fPcu && String(s['รพ.สต./PCU'] || '').trim() !== fPcu) return;
+      if (fTambon && String(s['ตำบล'] || '').trim() !== fTambon) return;
+      if (fMoo && String(s['หมู่'] || '').trim() !== fMoo) return;
+
+      const key = String(s['ชื่อร้าน'] || '').trim().toLowerCase();
+      const storeInsp = inspByStore[key] || [];
+      if (fYear && storeInsp.length === 0) return;
+
+      const coords = parseCoords(s['พิกัด']);
+      if (!coords) return;
+      plotted++;
+      bounds.push(coords);
+
+      const hasDanger = storeHasDangerousDrugs(storeInsp);
+      if (hasDanger) redCount++;
+      else greenCount++;
+
+      const marker = L.circleMarker(coords, {
+        radius: 7,
+        color: hasDanger ? '#991b1b' : '#14532d',
+        fillColor: hasDanger ? '#ef4444' : '#22c55e',
+        fillOpacity: 0.9,
+        weight: 2
+      }).addTo(markerLayer);
+
+      marker.bindPopup(`
+        <div style="font-family:Sarabun,sans-serif; min-width:200px;">
+          <strong>${escapeHtml(s['ชื่อร้าน'])}</strong><br/>
+          <small>${escapeHtml(s['รพ.สต./PCU'])} • ม.${escapeHtml(s['หมู่'])} ต.${escapeHtml(s['ตำบล'])}</small><br/>
+          <div style="margin:4px 0;">
+            <span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:700; background:${hasDanger ? '#fdecea' : '#dcfce7'}; color:${hasDanger ? '#d93025' : '#15803d'};">
+              ${hasDanger ? '🔴 พบยาอันตราย' : '🟢 ไม่พบยาอันตราย'}
+            </span>
+          </div>
+          <button onclick="openStoreDetail(${idx})" style="margin-top:4px; padding:5px 10px; background:#0b6b3a; color:#fff; border:none; border-radius:6px; cursor:pointer; width:100%;">ดูรายละเอียด / ตรวจร้าน</button>
         </div>
-        <button onclick="openStoreDetail(${idx})" style="margin-top:4px; padding:5px 10px; background:#0b6b3a; color:#fff; border:none; border-radius:6px; cursor:pointer; width:100%;">ดูรายละเอียด / ตรวจร้าน</button>
-      </div>
-    `);
+      `);
+    });
+
+    if (bounds.length > 0 && (fPcu || fTambon || fMoo || fYear)) {
+      map.fitBounds(bounds, { padding: [30, 30], maxZoom: 15 });
+    }
+
+    document.getElementById('mapRedBadge').textContent = `🔴 มียาอันตราย: ${redCount.toLocaleString()}`;
+    document.getElementById('mapGreenBadge').textContent = `🟢 ไม่พบยาอันตราย: ${greenCount.toLocaleString()}`;
+    document.getElementById('mapCountBadge').textContent = `รวม ${plotted.toLocaleString()} ร้าน`;
+  };
+
+  ['mapFilterPcu', 'mapFilterTambon', 'mapFilterMoo', 'mapFilterYear'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', renderMapMarkers);
   });
 
-  document.getElementById('mapRedBadge').textContent = `🔴 มียาอันตราย: ${redCount.toLocaleString()}`;
-  document.getElementById('mapGreenBadge').textContent = `🟢 ไม่พบยาอันตราย: ${greenCount.toLocaleString()}`;
-  document.getElementById('mapCountBadge').textContent = `รวม ${plotted.toLocaleString()} ร้าน`;
+  renderMapMarkers();
 }
 
 // ==================== STORES VIEW ====================
