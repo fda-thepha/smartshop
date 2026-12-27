@@ -424,36 +424,48 @@ async function sendTelegramNotification(activityType, record, user) {
 
   if (activityType === 'เพิ่มร้านใหม่') {
     text = [
-      `🏪 <b>เพิ่มร้านชำใหม่</b>`,
-      `• ชื่อร้าน: <b>${escapeHtml(record['ชื่อร้าน'] || '-')}</b>`,
-      `• เจ้าของร้าน: ${escapeHtml(record['ชื่อเจ้าของร้าน'] || '-')}`,
-      `• พื้นที่: ${escapeHtml(unit)} ม.${escapeHtml(record['หมู่'] || '-')} ต.${escapeHtml(record['ตำบล'] || '-')}`,
-      `• จำหน่าย: ${escapeHtml(record['จำหน่าย'] || '-')}`,
-      `• ผู้บันทึก: ${escapeHtml(actor)}`,
-      `• เวลา: ${timeStr}`
+      `🏪 <b>เพิ่มร้านใหม่</b>`,
+      `🏥 ${escapeHtml(unit)} มีการเพิ่มร้านใหม่`,
+      `🏬 ชื่อร้าน: <b>${escapeHtml(record['ชื่อร้าน'] || '-')}</b>`,
+      `📍 บ้านเลขที่ ${escapeHtml(record['เลขที่ตั้ง'] || '-')} หมู่ที่ ${escapeHtml(record['หมู่'] || '-')} ตำบล ${escapeHtml(record['ตำบล'] || '-')}`,
+      `👤 ผู้บันทึก: ${escapeHtml(actor)}`,
+      `🕒 เวลา: ${timeStr}`
     ].join('\n');
-  } else if (activityType === 'จนท.ตรวจร้าน' || activityType === 'อสม.ตรวจร้าน') {
-    const icon = activityType === 'อสม.ตรวจร้าน' ? '🤝' : '📋';
+  } else if (activityType === 'จนท.ตรวจร้าน') {
     const result = record['สรุปผลการตรวจ'] || '-';
-    const follow = record['เห็นควรให้เจ้าหน้าที่ รพ.สต./อำเภอตรวจร้านชำเพิ่มเติม'] || '-';
+    const resIcon = result === 'ผ่าน' ? '✅' : (result === 'ไม่ผ่าน' ? '🚨' : '📌');
     text = [
-      `${icon} <b>${activityType}</b>`,
-      `• ชื่อร้าน: <b>${escapeHtml(record['ชื่อร้าน'] || '-')}</b>`,
-      `• พื้นที่: ${escapeHtml(unit)} ม.${escapeHtml(record['หมู่'] || '-')} ต.${escapeHtml(record['ตำบล'] || '-')}`,
-      `• ผลการตรวจ: <b>${escapeHtml(result)}</b> (ตรวจซ้ำ: ${escapeHtml(follow)})`,
-      `• ผู้ตรวจ/บันทึก: ${escapeHtml(actor)}`,
-      `• เวลา: ${timeStr}`
+      `📋 <b>จนท.ตรวจร้าน</b>`,
+      `🏥 ${escapeHtml(unit)} มีการตรวจร้าน`,
+      `🏬 ชื่อร้าน: <b>${escapeHtml(record['ชื่อร้าน'] || '-')}</b>`,
+      `📅 ประจำปี ${escapeHtml(record['ปีงบประมาณ'] || currentFiscalYearBE())} ครั้งที่ ${escapeHtml(record['ตรวจครั้งที่'] || '1')}`,
+      `${resIcon} ผลการตรวจ: <b>${escapeHtml(result)}</b>`,
+      `👤 ผู้ตรวจ: ${escapeHtml(actor)}`,
+      `🕒 เวลา: ${timeStr}`
+    ].join('\n');
+  } else if (activityType === 'อสม.ตรวจร้าน') {
+    const result = record['สรุปผลการตรวจ'] || '-';
+    const resIcon = result === 'ผ่าน' ? '✅' : (result === 'ไม่ผ่าน' ? '🚨' : '📌');
+    text = [
+      `🤝 <b>อสม.ตรวจร้าน</b>`,
+      `🏥 อสม.${escapeHtml(unit)} มีการตรวจร้าน`,
+      `🏬 ชื่อร้าน: <b>${escapeHtml(record['ชื่อร้าน'] || '-')}</b>`,
+      `📅 ประจำปี ${escapeHtml(record['ปีงบประมาณ'] || currentFiscalYearBE())} ครั้งที่ ${escapeHtml(record['ตรวจครั้งที่'] || '1')}`,
+      `${resIcon} ผลการตรวจ: <b>${escapeHtml(result)}</b>`,
+      `👤 ผู้ตรวจ: ${escapeHtml(actor)}`,
+      `🕒 เวลา: ${timeStr}`
     ].join('\n');
   } else if (activityType === 'เยี่ยมบ้าน') {
     const res = record['2. ผลการตรวจเยี่ยมผลิตภัณฑ์สุขภาพที่ใช้ในบ้าน'] || '-';
-    const steroid = record['ตรวจด้วยชุดทดสอบสเตียรอยด์เบื้องต้น'] || '-';
+    const resIcon = res.includes('ไม่พบ') ? '✅' : (res.includes('พบ') ? '🚨' : '📌');
     text = [
-      `🏡 <b>บันทึกเยี่ยมบ้านผู้ป่วย</b>`,
-      `• ผู้ป่วย: <b>${escapeHtml(record['ชื่อ-สกุล ผู้ป่วย'] || '-')}</b> (อายุ ${escapeHtml(record['อายุ(ปี)'] || '-')} ปี)`,
-      `• พื้นที่: ${escapeHtml(unit)} ม.${escapeHtml(record['หมู่ที่'] || '-')} ต.${escapeHtml(record['ตำบล'] || '-')}`,
-      `• ผลตรวจผลิตภัณฑ์: <b>${escapeHtml(res)}</b> (สเตียรอยด์: ${escapeHtml(steroid)})`,
-      `• ผู้เยี่ยม: ${escapeHtml(actor)}`,
-      `• เวลา: ${timeStr}`
+      `🏡 <b>เยี่ยมบ้าน</b>`,
+      `🏥 อสม.${escapeHtml(unit)} มีการเยี่ยมบ้าน`,
+      `🧑 ผู้ป่วย: <b>${escapeHtml(record['ชื่อ-สกุล ผู้ป่วย'] || '-')}</b>`,
+      `📅 ประจำปี ${escapeHtml(record['ปีงบประมาณ'] || currentFiscalYearBE())} ครั้งที่ ${escapeHtml(record['ครั้งที่'] || '1')}`,
+      `${resIcon} ผลการตรวจ: <b>${escapeHtml(res)}</b>`,
+      `👤 ผู้ตรวจเยี่ยม: ${escapeHtml(actor)}`,
+      `🕒 เวลา: ${timeStr}`
     ].join('\n');
   } else {
     text = `🔔 <b>${escapeHtml(activityType)}</b>\n• ผู้บันทึก: ${escapeHtml(actor)}\n• เวลา: ${timeStr}`;
