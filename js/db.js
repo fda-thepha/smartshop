@@ -1,6 +1,6 @@
 // Data layer: Loads initial data from window.INITIAL_DB and persists changes in IndexedDB
 const DB_NAME = 'ThephaSmartFDA_DB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const TABLES = ['Account', 'ทะเบียนร้านชำ', 'แบบสำรวจ', 'แบบสำรวจ อสม.', 'เยี่ยมบ้าน'];
 const SB_TABLE_MAP = {
   'Account': 'accounts',
@@ -135,6 +135,9 @@ const AppDB = {
         if (!db.objectStoreNames.contains('tables')) {
           db.createObjectStore('tables', { keyPath: 'name' });
         }
+        if (!db.objectStoreNames.contains('sync_queue')) {
+          db.createObjectStore('sync_queue', { keyPath: 'qid', autoIncrement: true });
+        }
       };
       req.onsuccess = (e) => {
         this.idb = e.target.result;
@@ -170,6 +173,97 @@ const AppDB = {
         resolve();
       }
     });
+  },
+
+  idbAddQueue(item) {
+    return new Promise((resolve) => {
+      if (!this.idb) return resolve();
+      try {
+        const tx = this.idb.transaction('sync_queue', 'readwrite');
+        tx.objectStore('sync_queue').add({ ...item, queuedAt: Date.now() });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  },
+
+  idbGetAllQueue() {
+    return new Promise((resolve) => {
+      if (!this.idb) return resolve([]);
+      try {
+        const tx = this.idb.transaction('sync_queue', 'readonly');
+        const req = tx.objectStore('sync_queue').getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      } catch {
+        resolve([]);
+      }
+    });
+  },
+
+  idbDeleteQueue(qid) {
+    return new Promise((resolve) => {
+      if (!this.idb) return resolve();
+      try {
+        const tx = this.idb.transaction('sync_queue', 'readwrite');
+        tx.objectStore('sync_queue').delete(qid);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  },
+
+  async getPendingSyncCount() {
+    const q = await this.idbGetAllQueue();
+    return q.length;
+  },
+
+  async processSyncQueue() {
+    if (!navigator.onLine) return 0;
+    const queue = await this.idbGetAllQueue();
+    if (queue.length === 0) return 0;
+
+    if (!this.cloudConnected && window.APP_CONFIG && window.APP_CONFIG.SUPABASE_URL) {
+      await this.initSupabase();
+    }
+
+    let synced = 0;
+    for (const item of queue) {
+      try {
+        if (item.type === 'supabase_insert' && this.cloudConnected && this.supabase) {
+          const sbTable = SB_TABLE_MAP[item.tableName];
+          const { error } = await this.supabase.from(sbTable).insert(item.payload);
+          if (!error) {
+            await this.idbDeleteQueue(item.qid);
+            synced++;
+          }
+        } else if (item.type === 'supabase_update' && this.cloudConnected && this.supabase) {
+          const sbTable = SB_TABLE_MAP[item.tableName];
+          const { error } = await this.supabase.from(sbTable).update({ data: item.clean, updated_at: new Date().toISOString() }).eq('id', item.sbId);
+          if (!error) {
+            await this.idbDeleteQueue(item.qid);
+            synced++;
+          }
+        } else if (item.type === 'telegram') {
+          const res = await fetch(item.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(item.body)
+          });
+          if (res.ok) {
+            await this.idbDeleteQueue(item.qid);
+            synced++;
+          }
+        }
+      } catch {
+        // Keep in queue for next online retry
+      }
+    }
+    return synced;
   },
 
   async saveTable(tableName) {
@@ -261,15 +355,25 @@ const AppDB = {
     if (!this.data[tableName]) this.data[tableName] = [];
     const clean = { ...rowObj };
     delete clean._sb_id;
-    if (this.cloudConnected && this.supabase) {
-      const sbTable = SB_TABLE_MAP[tableName];
-      const payload = tableName === 'Account'
-        ? { phone: String(clean.phone || ''), data: clean }
-        : tableName === 'ทะเบียนร้านชำ'
-          ? { store_id: String(clean.ID || ''), data: clean }
-          : { data: clean };
-      const { data, error } = await this.supabase.from(sbTable).insert(payload).select('id').single();
-      if (!error && data) clean._sb_id = data.id;
+    const sbTable = SB_TABLE_MAP[tableName];
+    const payload = tableName === 'Account'
+      ? { phone: String(clean.phone || ''), data: clean }
+      : tableName === 'ทะเบียนร้านชำ'
+        ? { store_id: String(clean.ID || ''), data: clean }
+        : { data: clean };
+
+    let syncedNow = false;
+    if (navigator.onLine && this.cloudConnected && this.supabase) {
+      try {
+        const { data, error } = await this.supabase.from(sbTable).insert(payload).select('id').single();
+        if (!error && data) {
+          clean._sb_id = data.id;
+          syncedNow = true;
+        }
+      } catch {}
+    }
+    if (!syncedNow && window.APP_CONFIG && window.APP_CONFIG.SUPABASE_URL) {
+      await this.idbAddQueue({ type: 'supabase_insert', tableName, payload });
     }
     this.data[tableName].unshift(clean);
     await this.saveTable(tableName);
@@ -280,11 +384,18 @@ const AppDB = {
       const sbId = this.data[tableName][index]._sb_id || rowObj._sb_id;
       const clean = { ...rowObj };
       delete clean._sb_id;
-      if (this.cloudConnected && this.supabase && sbId) {
-        const sbTable = SB_TABLE_MAP[tableName];
-        await this.supabase.from(sbTable).update({ data: clean, updated_at: new Date().toISOString() }).eq('id', sbId);
-        clean._sb_id = sbId;
+      let syncedNow = false;
+      if (navigator.onLine && this.cloudConnected && this.supabase && sbId) {
+        try {
+          const sbTable = SB_TABLE_MAP[tableName];
+          const { error } = await this.supabase.from(sbTable).update({ data: clean, updated_at: new Date().toISOString() }).eq('id', sbId);
+          if (!error) syncedNow = true;
+        } catch {}
       }
+      if (!syncedNow && sbId && window.APP_CONFIG && window.APP_CONFIG.SUPABASE_URL) {
+        await this.idbAddQueue({ type: 'supabase_update', tableName, sbId, clean });
+      }
+      if (sbId) clean._sb_id = sbId;
       this.data[tableName][index] = clean;
       await this.saveTable(tableName);
     }
@@ -471,17 +582,22 @@ async function sendTelegramNotification(activityType, record, user) {
     text = `🔔 <b>${escapeHtml(activityType)}</b>\n• ผู้บันทึก: ${escapeHtml(actor)}\n• เวลา: ${timeStr}`;
   }
 
-  try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        parse_mode: 'HTML'
-      })
-    });
-  } catch (e) {
-    console.warn('Telegram notify failed:', e);
+  const url = `https://api.telegram.org/bot${token}/sendMessage`;
+  const body = { chat_id: chatId, text, parse_mode: 'HTML' };
+  let sent = false;
+  if (navigator.onLine) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (res.ok) sent = true;
+    } catch (e) {
+      console.warn('Telegram notify failed:', e);
+    }
+  }
+  if (!sent) {
+    await AppDB.idbAddQueue({ type: 'telegram', url, body });
   }
 }
