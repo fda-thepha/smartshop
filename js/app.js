@@ -67,8 +67,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('btnExportXlsx').addEventListener('click', () => {
-    AppDB.exportExcel();
-    showToast('กำลังดาวน์โหลดไฟล์ Excel...');
+    AppDB.exportExcel(AppState.user);
+    showToast('กำลังดาวน์โหลดไฟล์ Excel ตามสิทธิ์...');
   });
 
   document.getElementById('btnQuickAdd').addEventListener('click', () => {
@@ -774,7 +774,7 @@ function renderReports(container) {
             ${AppDB.cloudConnected ? '☁️ เชื่อมต่อ Supabase แล้ว' : (AppDB.cloudError ? '⚠️ Supabase: ' + escapeHtml(AppDB.cloudError) : '💾 โหมดออฟไลน์ (ยังไม่ตั้งค่า Supabase)')}
           </span>
           ${isAdmin && AppDB.cloudConnected ? `<button class="btn btn-accent btn-sm" id="btnSeedSupabase" onclick="runSeedSupabase()">☁️ ซิงค์ข้อมูลตั้งต้นขึ้น Supabase</button>` : ''}
-          <button class="btn btn-primary btn-sm" onclick="AppDB.exportExcel()">📥 ส่งออก Excel (.xlsx)</button>
+          <button class="btn btn-primary btn-sm" onclick="AppDB.exportExcel(AppState.user)">📥 ส่งออก Excel (.xlsx)</button>
           ${isAdmin ? `<button class="btn btn-danger btn-sm" onclick="confirmResetDb()">🔄 รีเซ็ตกลับเป็นฐานข้อมูลตั้งต้น</button>` : ''}
         </div>
       </div>
